@@ -109,7 +109,7 @@ jobs:
     # fails the job if they drift. --user 1001 is the runner's workspace owner
     # (Playwright's CI docs); --ipc=host is their recommendation for Chromium.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --user 1001 --ipc=host
     defaults:
       run:
@@ -129,7 +129,7 @@ jobs:
       BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
       BETTER_AUTH_URL: http://127.0.0.1:3000
       E2E_BACKEND: "1"
-      PLAYWRIGHT_IMAGE_VERSION: 1.65.1
+      PLAYWRIGHT_IMAGE_VERSION: 1.65.2
     steps:
       - uses: actions/checkout@v7
       - name: Detect e2e tests
