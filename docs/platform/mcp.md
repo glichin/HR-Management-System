@@ -224,3 +224,22 @@ still truncate it. Apply the production hardening in
 [schema decisions §7](../data/schema-decisions.md#7-audit-log-audit_logs-roadmap-b3)
 (`REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM hr_web_app`, or a
 separate owner role) before relying on the log, especially once MCP is on.
+
+## 7. SDK boundary and dependencies
+
+`@modelcontextprotocol/sdk` may only be imported under `web/src/server/mcp/`.
+ESLint enforces this (`no-restricted-imports` plus `no-restricted-syntax` for
+`import()` and `require`) and lint fails anywhere else, including the route
+file `src/app/api/mcp/route.ts`, which only re-exports from `@/server/mcp/http`.
+
+We use only `server/mcp.js`, `server/requestBody.js`,
+`server/webStandardStreamableHttp.js` and `types.js`. Those pull in ajv,
+ajv-formats, content-type and zod. The SDK's other dependencies (express,
+express-rate-limit, cors, hono, @hono/node-server, eventsource, cross-spawn)
+are installed but never loaded: they back the SDK's own Express and Hono
+servers, the stdio and SSE transports and the client, none of which we use.
+
+Audit, 2026-12-05 (SDK 1.32.2): `npm audit` in `web/` reports 0
+vulnerabilities, including the SDK's transitive dependencies. When an advisory
+lands on one of the unused packages above, it is not reachable through MCP,
+but still bump it with the next routine dependency update.

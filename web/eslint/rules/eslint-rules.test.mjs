@@ -314,7 +314,7 @@ describe("MCP SDK import boundary (ADR-0010)", () => {
   const cases = [
     ["src/server/mcp/http.ts", true],
     ["src/server/mcp/tools/notices.ts", true],
-    ["src/app/api/mcp/route.ts", true],
+    ["src/app/api/mcp/route.ts", false],
     ["src/server/leave/service.ts", false],
     ["src/server/mcp-access/service.ts", false],
     ["src/app/api/auth/[...all]/route.ts", false],
