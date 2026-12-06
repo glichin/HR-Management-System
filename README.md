@@ -99,11 +99,11 @@ and ports 80 and 443 open (Caddy gets the TLS certificate automatically).
    is idempotent and never prints the password.
 
 3. Update to a new version. Run released versions, not `main`: check out the
-   release tag (here `v1.0.0`). What changed in each version is on the
+   release tag (here `v1.0.1`). What changed in each version is on the
    [Releases page](https://github.com/glichin/HR-Management-System/releases).
 
    ```bash
-   git fetch --tags && git checkout v1.0.0
+   git fetch --tags && git checkout v1.0.1
    docker compose build
    docker compose run --rm web-migrate
    docker compose up -d
