@@ -29,7 +29,12 @@ import {
   revokeMyAccessToken,
 } from "@/server/actions/mcp";
 
-import { accessLabel, formatRelativePast, tokenStatus } from "./token-status";
+import {
+  accessLabel,
+  formatRelativePast,
+  tokenStatus,
+  type TokenStatus,
+} from "./token-status";
 
 const REVOKE_ERRORS: Partial<Record<string, string>> = {
   NOT_FOUND: "This token no longer exists.",
@@ -52,6 +57,20 @@ function LastUsed({ value, now }: { value: UtcTimestamp | null; now: number }) {
         <LocalTime value={value} />
       </span>
     </span>
+  );
+}
+
+function TokenStatusPill({ status }: { status: TokenStatus }) {
+  return (
+    <StatusPill tone={status.tone}>
+      {status.label}
+      {status.revokedAt && (
+        <>
+          {" "}
+          <LocalTime value={status.revokedAt} dateOnly />
+        </>
+      )}
+    </StatusPill>
   );
 }
 
@@ -272,7 +291,7 @@ export function AccessTokenTable({
                   <LocalTime value={token.expiresAt} dateOnly />
                 </TableCell>
                 <TableCell>
-                  <StatusPill tone={status.tone}>{status.label}</StatusPill>
+                  <TokenStatusPill status={status} />
                 </TableCell>
                 <TableCell className="text-right">
                   {status.active && (
@@ -308,7 +327,7 @@ export function AccessTokenTable({
               <CardHeading className="min-w-0 font-medium break-words">
                 {token.name}
               </CardHeading>
-              <StatusPill tone={status.tone}>{status.label}</StatusPill>
+              <TokenStatusPill status={status} />
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
               <dt className="text-muted-foreground">Token</dt>

@@ -54,11 +54,12 @@ describe("tokenStatus", () => {
     });
   });
 
-  it("Revoked wins over Expired and shows the date", () => {
+  it("Revoked wins over Expired and carries the revoked date", () => {
     expect(tokenStatus(token("a", -DAY, 2 * DAY), NOW)).toEqual({
       active: false,
-      label: "Revoked 1 Dec 2026",
+      label: "Revoked",
       tone: "neutral",
+      revokedAt: "2026-12-01T12:00:00.000Z",
     });
   });
 });
