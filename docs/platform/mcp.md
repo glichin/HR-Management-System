@@ -44,8 +44,11 @@ There are two switches. MCP is active only when both are on.
 | Users create tokens | 404, hidden | not allowed | allowed |
 | Users list and revoke their own tokens | 404, hidden | allowed | allowed |
 
-While MCP is not active, `/api/mcp` returns a plain 404, the same as an
-unknown route. **Turning MCP off at either level does not revoke tokens.**
+While MCP is not active, every method on `/api/mcp` returns 404 with a
+`text/plain` body of `Not Found`, before any auth check. It says nothing about
+why, but it is not byte-for-byte the same as the app's unknown-route 404 page,
+so a caller can tell that the route exists. **Turning MCP off at either level
+does not revoke tokens.**
 When it is turned back on, every unrevoked, unexpired token works again. To
 cut tokens off for good, revoke them (section 5).
 
@@ -69,6 +72,11 @@ cut tokens off for good, revoke them (section 5).
   Never publish the `web` port directly.
 - Only bearer tokens authenticate `/api/mcp`. Cookies are ignored, and
   tokens in query strings are never accepted.
+- The header must be exactly `Authorization: Bearer <token>`, with a
+  capital `B`. RFC 7235 treats the scheme name as case-insensitive, but this
+  server refuses `bearer` and other spellings with 401 `invalid_token`, by
+  design (ADR-0010 section 4). Clients that follow these docs already send
+  `Bearer`.
 
 ## 3. Rate limits
 
@@ -95,6 +103,22 @@ needs two values:
 Server URL:  https://hr.example.com/api/mcp
 Header:      Authorization: Bearer hrm_pat_<id>_<secret>
 ```
+
+MCP clients such as Claude Code handle the rest of the protocol. If you call
+the endpoint yourself (curl, a script, a custom client), send one JSON-RPC
+message per `POST` with these headers too:
+
+```
+Content-Type: application/json
+Accept: application/json, text/event-stream
+```
+
+Both media types are required in `Accept`, as Streamable HTTP specifies.
+With `Accept: application/json` alone the server answers 406 Not Acceptable.
+The server is stateless: `tools/list` and `tools/call` work without
+`initialize`, and no session id is issued. Because it is stateless it can't
+push notifications, so `initialize` advertises `tools.listChanged: false`;
+clients should call `tools/list` again rather than wait for a change event.
 
 Users create the token under **My profile > AI assistant access**
 (`/profile/access-tokens`). The page shows the token once, with these values
@@ -138,14 +162,23 @@ What the assistant gets back when it can't get in:
 
 | Case | Status | `error` |
 |---|---|---|
-| MCP not active | 404 | plain `Not Found` |
-| Token missing, malformed, unknown, expired or revoked; user disabled or terminated | 401, `WWW-Authenticate: Bearer error="invalid_token"` | `invalid_token` |
+| MCP not active | 404, `text/plain` | none; the body is `Not Found` |
+| Token missing, malformed, unknown, expired or revoked; user disabled or terminated; scheme other than `Bearer` (including lowercase `bearer`) | 401, `WWW-Authenticate: Bearer error="invalid_token"` | `invalid_token` |
+| `Accept` missing `text/event-stream` (or `application/json`) | 406 | JSON-RPC error from the transport |
 | User must change their password | 403 | `password_change_required` |
 | `Origin` present and not ours | 403 | `forbidden_origin` |
 | Rate limited | 429, `Retry-After` | `rate_limited` |
 
 All 401 cases share one message on purpose. The user sees the real state
 (expired or revoked) on their token page.
+
+Once authenticated, errors come back inside the JSON-RPC response:
+
+- A tool the token or role can't use returns a result with `isError: true`
+  and code `FORBIDDEN`. It is audited.
+- A tool name the server doesn't have returns JSON-RPC error `-32602`
+  (invalid params). **It is not audited**: no tool ran, and there is no tool
+  name to record.
 
 ## 5. Token security
 
@@ -175,10 +208,13 @@ All 401 cases share one message on purpose. The user sees the real state
 
 ## 6. Audit
 
-Every tool call (success or failure), every token creation and revocation,
-and every change to the in-app switch is written to the audit log, visible
-to HR admins at `/audit`. Tool-call entries hold the tool, outcome, token id
-and target ids, never arguments, outputs or the token. Changes made through
+Every call to a known tool (success or failure), every token creation and
+revocation, and every change to the in-app switch is written to the audit
+log, visible to HR admins at `/audit`. Tool-call entries hold the tool,
+outcome, token id and target ids, never arguments, outputs or the token;
+`/audit` shows all four, with the outcome as "Succeeded" or "Failed: <code>".
+Calls to unknown tool names (JSON-RPC `-32602`) and requests refused before
+dispatch (404, 401, 403, 406, 429, batches, malformed JSON) are not audited. Changes made through
 MCP are tagged with source `MCP` and the token id: `request_leave` also writes
 a leave-request `CREATE` entry and `decide_leave` a leave-decision entry, the
 same entries the web app writes. Neither stores the leave reason.

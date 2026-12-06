@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import {
+  insertReadAccessToken,
   revokeAllAccessTokens,
   topUpActiveAccessTokens,
 } from "../support/db/access-tokens";
@@ -93,6 +94,54 @@ test.describe("AI assistant access", { tag: BACKEND_TAG }, () => {
   test("HR admin turns AI assistant access on", async ({ hr }) => {
     await setMcp(hr, true);
     await expect(hr.page.getByText("On", { exact: true })).toBeVisible();
+  });
+
+  test("HR admin sees each tool call's tool, outcome, token and target ids in the audit log", async ({
+    hr,
+    request,
+  }) => {
+    const { id, token } = await insertReadAccessToken(
+      users.john.username,
+      uid("Audit"),
+    );
+    const callTool = async (name: string, args: object) => {
+      const res = await request.post("/api/mcp", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json, text/event-stream",
+        },
+        data: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        },
+      });
+      expect(res.status()).toBe(200);
+    };
+    await callTool("get_my_profile", {});
+    // A read-only token can't write: refused, and audited as FORBIDDEN.
+    await callTool("request_leave", {
+      leaveType: "SICK",
+      startDate: "2027-01-11",
+      endDate: "2027-01-11",
+      reason: "PRIVATE-reason-text",
+    });
+
+    const { page } = hr;
+    await page.goto("/audit?action=TOOL_CALL");
+    const rows = row(page, id);
+    await expect(rows).toHaveCount(2);
+    // Newest first.
+    const refused = rows.nth(0);
+    await expect(refused).toContainText("request_leave");
+    await expect(refused).toContainText("Failed: FORBIDDEN");
+    await expect(refused).not.toContainText("Succeeded");
+    const ok = rows.nth(1);
+    await expect(ok).toContainText("get_my_profile");
+    await expect(ok).toContainText("Succeeded");
+    await expect(ok).toContainText(`Employee IDs${users.john.employeeId}`);
+    await expect(page.getByText("PRIVATE-reason-text")).toHaveCount(0);
   });
 
   test("employee creates a read-only token and sees it only once", async ({

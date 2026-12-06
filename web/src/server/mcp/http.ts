@@ -58,7 +58,7 @@ export interface McpHttpDeps {
 
 const WRITE_TOOLS: readonly string[] = MCP_WRITE_TOOLS;
 
-/** Same as an unknown route: no hint that MCP exists. */
+/** Plain-text 404 while MCP is not active; gives no reason why. */
 function notFound(): Response {
   return new Response("Not Found", {
     status: 404,
@@ -134,7 +134,12 @@ function buildServer(
   tools: readonly McpTool[],
 ): McpServer {
   const { actor, context } = fromTokenSession(tokenSession);
-  const mcp = new McpServer(SERVER_INFO, { capabilities: { tools: {} } });
+  // Declaring tools in the McpServer options makes it install its own tool
+  // handlers, which advertise `listChanged: true`. A stateless server can't
+  // send list_changed notifications, so the capability is registered on the
+  // low-level Server instead, with `listChanged: false`.
+  const mcp = new McpServer(SERVER_INFO);
+  mcp.server.registerCapabilities({ tools: { listChanged: false } });
 
   // Handlers go on the wrapped low-level Server: defineTool owns input
   // validation, error mapping and audit, so McpServer.registerTool (whose own

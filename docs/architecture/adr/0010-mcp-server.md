@@ -70,7 +70,7 @@ Security implements `AccessTokenApi` in `web/src/auth/access-tokens.ts` and expo
 
 `authenticateBearer(headers)`:
 
-1. Read `Authorization`. Anything other than exactly `Bearer hrm_pat_…` → null. Tokens in query strings or cookies are never accepted.
+1. Read `Authorization`. Anything other than exactly `Bearer hrm_pat_…` → null. This includes the lowercase `bearer` scheme: RFC 7235 treats the scheme as case-insensitive, but we match it exactly on purpose, so there is one accepted spelling to test and document. Tokens in query strings or cookies are never accepted.
 2. Hash, look up by `tokenHash`, join the user and employee in one query.
 3. Null when the row is missing, `revokedAt` is set, `expiresAt <= now`, the user has `disabledAt`, or the employee is TERMINATED.
 4. Return `TokenSession { session, tokenId, grant }`. `session` has the same `Session` shape as a cookie session, built by the same code that `loadSessionFromHeaders` uses, so `toActor(session)` works unchanged.
@@ -85,7 +85,7 @@ Security implements `AccessTokenApi` in `web/src/auth/access-tokens.ts` and expo
 
 | Case | Status | Body |
 |---|---|---|
-| MCP not active (env gate off, or switched off in-app) | 404 | plain `Not Found`, same as an unknown route (no hint that MCP exists) |
+| MCP not active (env gate off, or switched off in-app) | 404 | `text/plain` body `Not Found`, for every method, before any auth check. It gives no reason, but it differs from the app's unknown-route 404 page, so it does not hide that the route exists. |
 | No token, malformed, unknown, expired, revoked, or user disabled/terminated | 401, `WWW-Authenticate: Bearer error="invalid_token"` | `invalid_token`: "The access token is missing, invalid, expired or revoked." One message for all cases, so a caller can't probe which applies. The user sees the real state (expired/revoked) in the token UI. |
 | `mustChangePassword` set | 403 | `password_change_required`: "Sign in to the HR system and change your password to continue." |
 | `Origin` present and not our own origin (Streamable HTTP's DNS-rebinding guidance) | 403 | `forbidden_origin` |
@@ -160,7 +160,7 @@ Departments and positions are HR-only because `orgService` enforces HR_ADMIN tod
 
 ### 8. Audit
 
-- Every tool call, success or failure, writes one audit entry (`McpToolAuditEntry`): actor user id, token id, tool, outcome code, target type, target ids (capped at 500, with a truncation flag), timestamp. **No arguments, outputs or free text.** Failed role/scope checks are recorded too.
+- Every tool call, success or failure, writes one audit entry (`McpToolAuditEntry`): actor user id, token id, tool, outcome code, target type, target ids (capped at 500, with a truncation flag), timestamp. **No arguments, outputs or free text.** Failed role/scope checks are recorded too. A call to a tool name the server doesn't have is answered with JSON-RPC error `-32602` before any tool runs and is not audited; neither are requests refused at the HTTP layer (section 4) or by the transport.
 - It goes through the audit log from #29 (append-only). #29 currently scopes out read logging; MCP needs a "tool call" entry kind without before/after values. That is an addition to #29's model, agreed with Data before Backend ships (open question 1).
 - Read tools fail closed: if the audit write fails, the call returns `INTERNAL` and no data.
 - Write tools: the domain change is already audited inside the service transaction by #29: `request_leave` writes a `CREATE` on `LEAVE_REQUEST` and `decide_leave` a `DECIDE`, each with source `MCP` and the token id, and neither stores the leave reason (schema decisions §7). The MCP entry is written after the service returns; if that write fails it is logged as an error and the result is still returned, because the change has committed. #29 entries should record that they came via MCP (open question 1).

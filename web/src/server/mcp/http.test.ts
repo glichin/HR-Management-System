@@ -299,7 +299,10 @@ describe("protocol", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("mcp-session-id")).toBeNull();
     const body = await json(res);
-    expect(body.result.capabilities.tools).toBeDefined();
+    // Tools only, and no list_changed: a stateless server can't notify.
+    expect(body.result.capabilities).toEqual({
+      tools: { listChanged: false },
+    });
     expect(body.result.serverInfo.name).toBe("hr-management-system");
   });
 

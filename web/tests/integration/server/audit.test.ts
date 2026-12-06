@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import type { Actor, IsoDate } from "@/contracts/common";
+import { accessTokens } from "@/auth";
+import type { Actor, IsoDate, UtcTimestamp } from "@/contracts/common";
+import { recordMcpToolCall } from "@/server/audit/record";
 import { auditService } from "@/server/audit/service";
 import { createHrAdmin } from "@/server/employee/create-admin";
 import {
@@ -362,6 +364,68 @@ describe("auditService", () => {
     expect(
       (await rejection(list({ from: "2026-02-02", to: "2026-02-01" }))).name,
     ).toBe("ZodError");
+  });
+
+  it("TOOL_CALL entries carry the token, outcome and target ids; others carry none", async () => {
+    const { hr, emp } = await setup();
+    const { token } = await accessTokens.createAccessToken(emp.user.id, {
+      name: "Laptop",
+      access: "read",
+      pii: false,
+      expiresInDays: 30,
+    });
+    await db.$executeRawUnsafe("TRUNCATE audit_logs");
+    const base = {
+      actorUserId: emp.user.id,
+      tokenId: token.id,
+      at: new Date().toISOString() as UtcTimestamp,
+    };
+    await recordMcpToolCall(db, {
+      ...base,
+      tool: "get_my_profile",
+      outcome: "OK",
+      targetType: "Employee",
+      targetIds: [emp.employee.id],
+      targetIdsTruncated: false,
+    });
+    await recordMcpToolCall(db, {
+      ...base,
+      tool: "request_leave",
+      outcome: "FORBIDDEN",
+      targetType: "LeaveRequest",
+      targetIds: [],
+      targetIdsTruncated: false,
+    });
+    await employeeService.resetEmployeePassword(hr.actor, emp.employee.id);
+
+    const [reset] = await auditService.listAuditEntries(hr.actor, {
+      action: "UPDATE",
+    });
+    expect(reset!.toolCall).toBeNull();
+    // Same timestamp, so newest first falls back to the id.
+    const [forbidden, ok] = await auditService.listAuditEntries(hr.actor, {
+      action: "TOOL_CALL",
+    });
+    expect(forbidden).toMatchObject({
+      action: "TOOL_CALL",
+      source: "MCP",
+      target: { type: "MCP_TOOL", id: "request_leave" },
+      changes: [],
+      toolCall: {
+        tokenId: token.id,
+        outcome: "FORBIDDEN",
+        targetType: "LeaveRequest",
+        targetIds: [],
+        targetIdsTruncated: false,
+      },
+    });
+    expect(ok!.toolCall).toEqual({
+      tokenId: token.id,
+      outcome: "OK",
+      targetType: "Employee",
+      targetIds: [String(emp.employee.id)],
+      targetIdsTruncated: false,
+    });
   });
 
   it("actor options list users who made changes", async () => {
