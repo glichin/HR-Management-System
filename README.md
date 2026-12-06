@@ -141,6 +141,14 @@ approved. Setup, client config, rate limits and token security:
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/notices.png" alt="Notice board"><br><sub>Notice board</sub></td>
+    <td width="50%"><img src="docs/images/audit-log.png" alt="Audit log"><br><sub>Audit log</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/employees-import.png" alt="CSV import wizard, review step"><br><sub>CSV import: check your data</sub></td>
+    <td width="50%"><img src="docs/images/data-export.png" alt="Import and export"><br><sub>Import and export</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/access-tokens.png" alt="AI assistant access tokens"><br><sub>AI assistant access tokens</sub></td>
     <td width="50%"><img src="docs/images/dashboard-dark.png" alt="Dashboard in dark mode"><br><sub>Dashboard in dark mode</sub></td>
   </tr>
 </table>
