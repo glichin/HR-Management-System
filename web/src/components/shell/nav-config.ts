@@ -23,6 +23,12 @@ export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  /**
+   * Extra paths this item owns. An entry ending in "/" matches any path under
+   * it; otherwise it matches that path and its sub-paths. When several items
+   * match, the longest entry wins, so a specific route (e.g.
+   * /employees/import) beats a broad prefix (/employees/).
+   */
   match?: string[];
 }
 
@@ -68,6 +74,7 @@ export const NAV_BY_ROLE: Record<Role, NavGroup[]> = {
           label: "Import and export",
           href: "/data",
           icon: FileSpreadsheetIcon,
+          match: ["/data/", "/employees/import"],
         },
       ],
     },
@@ -141,10 +148,23 @@ export function navGroupsFor(role: Role, features: NavFeatures): NavGroup[] {
   return NAV_BY_ROLE[role].filter((g) => !g.requiresMcp || features.mcp);
 }
 
-export function isActive(item: NavItem, pathname: string, all: NavItem[]) {
-  if (pathname === item.href) return true;
-  if (all.some((other) => other !== item && other.href === pathname)) {
-    return false;
+function matchLength(item: NavItem, pathname: string): number {
+  if (pathname === item.href) return Number.POSITIVE_INFINITY;
+  let best = -1;
+  for (const entry of item.match ?? []) {
+    const hit = entry.endsWith("/")
+      ? pathname.startsWith(entry)
+      : pathname === entry || pathname.startsWith(`${entry}/`);
+    if (hit) best = Math.max(best, entry.length);
   }
-  return item.match?.some((prefix) => pathname.startsWith(prefix)) ?? false;
+  return best;
+}
+
+/** True when `item` is the single best match for `pathname` among `all`. */
+export function isActive(item: NavItem, pathname: string, all: NavItem[]) {
+  const own = matchLength(item, pathname);
+  if (own < 0) return false;
+  return all.every(
+    (other) => other === item || matchLength(other, pathname) < own,
+  );
 }

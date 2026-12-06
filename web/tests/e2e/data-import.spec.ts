@@ -32,6 +32,14 @@ test.describe("CSV import wizard", { tag: BACKEND_TAG }, () => {
     await page.getByRole("link", { name: "Start import" }).click();
     await expectHeading(page, "Import data");
     await expect(page.locator('[aria-current="step"]')).toContainText("Upload");
+    await expect(hr.shell.navLink("Import and export")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(hr.shell.navLink("Manage employees")).not.toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     // Step 1: upload.
     await page.getByLabel("CSV file").setInputFiles({
@@ -125,6 +133,42 @@ test.describe("CSV import wizard", { tag: BACKEND_TAG }, () => {
     await expect(
       page.getByRole("link", { name: `Bad ${last}`, exact: true }),
     ).toHaveCount(0);
+  });
+
+  test("people who already exist get one heading that names their choice", async ({
+    hr,
+  }) => {
+    // EMP-0002 is a seeded employee; this test stops at the dry run.
+    const csv = [
+      "Employee number,First name,Last name,Department,Position,Hire date",
+      "EMP-0002,John,Doe,Engineering,Software Engineer,2019-06-17",
+    ].join("\r\n");
+    const page = hr.page;
+    await page.goto("/employees/import");
+    await page.getByLabel("CSV file").setInputFiles({
+      name: "existing.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf8"),
+    });
+    await page.getByRole("button", { name: "Next: map columns" }).click();
+    await page.getByRole("button", { name: "Next: check data" }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Check your data" }),
+    ).toBeFocused();
+
+    await expect(page.getByText(/People who already exist/)).toHaveCount(1);
+    const heading = page.getByRole("heading", {
+      level: 3,
+      name: "People who already exist (1)",
+    });
+    await expect(heading).toBeVisible();
+    const group = page.getByRole("group", {
+      name: "People who already exist (1)",
+    });
+    await expect(group.getByLabel("Skip them")).toBeChecked();
+    await expect(
+      group.getByLabel("Update them with values from the file"),
+    ).toBeVisible();
   });
 
   test("a file that isn't a CSV is refused on step 1", async ({ hr }) => {
