@@ -1,9 +1,8 @@
 // Pure helpers for the access token UI (docs/design/mcp-access-tokens.md §3).
 // `now` is passed in (from the server render) so server and client agree.
 
+import type { UtcTimestamp } from "@/contracts";
 import type { AccessTokenSummary } from "@/contracts/mcp";
-
-import { formatInstant } from "../date-format";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -24,6 +23,11 @@ export interface TokenStatus {
   active: boolean;
   label: string;
   tone: TokenStatusTone;
+  /**
+   * Set when revoked. The UI shows it after the label through `<LocalTime>`,
+   * so it is in the viewer's zone without a hydration mismatch.
+   */
+  revokedAt?: UtcTimestamp;
 }
 
 type StatusInput = Pick<AccessTokenSummary, "expiresAt" | "revokedAt">;
@@ -36,11 +40,12 @@ export function isActiveToken(token: StatusInput, now: number): boolean {
 /** Revoked wins over Expired (§3, Status column). */
 export function tokenStatus(token: StatusInput, now: number): TokenStatus {
   if (token.revokedAt !== null) {
-    const date = formatInstant(new Date(token.revokedAt), {
-      timeZone: "UTC",
-      dateOnly: true,
-    });
-    return { active: false, label: `Revoked ${date}`, tone: "neutral" };
+    return {
+      active: false,
+      label: "Revoked",
+      tone: "neutral",
+      revokedAt: token.revokedAt,
+    };
   }
   const left = Date.parse(token.expiresAt) - now;
   if (left <= 0) return { active: false, label: "Expired", tone: "neutral" };

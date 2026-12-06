@@ -52,6 +52,13 @@ does not revoke tokens.**
 When it is turned back on, every unrevoked, unexpired token works again. To
 cut tokens off for good, revoke them (section 5).
 
+Clients show this 404 as a bad URL. Claude Code, for example, reports
+something like "MCP endpoint not found… check the URL" (`ENDPOINT_NOT_FOUND`).
+Tell users: if a URL that used to work starts giving this, ask HR whether AI
+access was switched off before changing the client config. A revoked or
+expired token gives a different error: 401 `invalid_token`, and only while MCP
+is on.
+
 ## 2. Proxy and network
 
 - **No new service, container or port.** The endpoint is
