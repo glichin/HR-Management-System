@@ -11,7 +11,7 @@ const AUTH_MESSAGE =
   "better-auth may only be imported in src/auth/** (and src/app/api/auth/**). Use the helpers exported from '@/auth/...' (ADR-0002).";
 
 const MCP_SDK_MESSAGE =
-  "@modelcontextprotocol/sdk may only be imported in src/server/mcp/** and src/app/api/mcp/** (ADR-0010). Expose what you need from '@/server/mcp/...' instead.";
+  "@modelcontextprotocol/sdk may only be imported in src/server/mcp/** (ADR-0010). Expose what you need from '@/server/mcp/...' instead.";
 
 const DB_IMPORT_REGEXES = [
   "^@prisma/client(/.*)?$",
@@ -86,10 +86,6 @@ const eslintConfig = defineConfig([
   {
     files: ["src/app/api/auth/**"],
     rules: boundaryRules({ db: true, auth: false }),
-  },
-  {
-    files: ["src/app/api/mcp/**"],
-    rules: boundaryRules({ db: true, auth: true, mcp: false }),
   },
   {
     files: ["tests/integration/**"],
