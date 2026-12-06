@@ -181,7 +181,7 @@ The app is a new product: it starts with an empty database.
 
 ### T-1 day
 
-- [ ] Check out the release tag (`git fetch --tags && git checkout v1.0.0`),
+- [ ] Check out the release tag (`git fetch --tags && git checkout v1.0.1`),
       build and tag the release images (`hr-web:<sha>`, `hr-web-migrate:<sha>`)
       and pull them onto the host.
 - [ ] Lower the DNS TTL if the hostname changes.
