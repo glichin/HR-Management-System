@@ -54,15 +54,23 @@ const COMMIT_MESSAGES: Partial<Record<string, string>> = {
     "The import stopped. No changes were saved. Try again; if it keeps failing, contact your administrator.",
 };
 
+/**
+ * A radio group named either by its own `legend` or, when the section already
+ * has a visible heading for it, by that heading via `labelledBy`, so the text
+ * isn't shown twice.
+ */
 function RadioChoice<T extends string>({
   legend,
+  labelledBy,
   name,
   value,
   options,
   onChange,
   disabled,
-}: {
-  legend: string;
+}: (
+  | { legend: string; labelledBy?: never }
+  | { legend?: never; labelledBy: string }
+) & {
   name: string;
   value: T;
   options: { value: T; label: string }[];
@@ -71,8 +79,10 @@ function RadioChoice<T extends string>({
 }) {
   const id = useId();
   return (
-    <FieldSet>
-      <FieldLegend variant="label">{legend}</FieldLegend>
+    <FieldSet aria-labelledby={labelledBy}>
+      {legend !== undefined && (
+        <FieldLegend variant="label">{legend}</FieldLegend>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-x-6">
         {options.map((o) => (
           <div key={o.value} className="flex min-h-9 items-center gap-2">
@@ -380,11 +390,11 @@ function ReviewBody({
 
       {(existingCount > 0 || existing === "update") && (
         <section className="flex flex-col gap-3 rounded-lg border p-3">
-          <h3 className="font-medium">
+          <h3 id={`${id}-existing`} className="font-medium">
             People who already exist ({existingCount})
           </h3>
           <RadioChoice
-            legend="People who already exist"
+            labelledBy={`${id}-existing`}
             name="existing"
             value={existing}
             onChange={onExisting}
