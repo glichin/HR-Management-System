@@ -1,4 +1,4 @@
-import { ScrollTextIcon } from "lucide-react";
+import { CircleCheckIcon, CircleXIcon, ScrollTextIcon } from "lucide-react";
 import type { Metadata } from "next";
 
 import { Role, requireRole } from "@/auth";
@@ -11,10 +11,12 @@ import {
   AUDIT_TARGET_TYPES,
   AUDIT_TARGET_TYPE_LABELS,
   type AuditEntry,
+  type AuditToolCall,
   type AuditValue,
 } from "@/contracts";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader } from "@/components/common/page-header";
+import { StatusPill } from "@/components/common/status-badges";
 import { LocalTime } from "@/components/local-time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -61,7 +63,69 @@ function ActorName({ entry }: { entry: AuditEntry }) {
   );
 }
 
+/** At most this many target ids are listed per row; the rest are counted. */
+const TOOL_CALL_IDS_SHOWN = 20;
+
+function ToolCallDetails({
+  tool,
+  call,
+}: {
+  tool: string;
+  call: AuditToolCall;
+}) {
+  const ok = call.outcome === "OK";
+  const shown = call.targetIds.slice(0, TOOL_CALL_IDS_SHOWN);
+  const hidden = call.targetIds.length - shown.length;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-xs">
+      <dt className="text-muted-foreground">Tool</dt>
+      <dd className="font-mono break-all">{tool}</dd>
+      <dt className="text-muted-foreground">Outcome</dt>
+      <dd>
+        {ok ? (
+          <StatusPill tone="success">
+            <CircleCheckIcon aria-hidden="true" className="size-3" />
+            Succeeded
+          </StatusPill>
+        ) : (
+          <StatusPill tone="danger">
+            <CircleXIcon aria-hidden="true" className="size-3" />
+            Failed: {call.outcome}
+          </StatusPill>
+        )}
+      </dd>
+      <dt className="text-muted-foreground">Token</dt>
+      <dd className="font-mono break-all">{call.tokenId ?? "—"}</dd>
+      {call.targetIds.length > 0 && (
+        <>
+          <dt className="self-start text-muted-foreground">
+            {call.targetType ? `${call.targetType} IDs` : "Target IDs"}
+          </dt>
+          <dd className="font-mono break-all whitespace-normal">
+            {shown.join(", ")}
+            {hidden > 0 && (
+              <span className="font-sans text-muted-foreground">
+                {" "}
+                and {hidden} more
+              </span>
+            )}
+            {call.targetIdsTruncated && (
+              <span className="font-sans text-muted-foreground">
+                {" "}
+                (list cut at the storage limit)
+              </span>
+            )}
+          </dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
 function Changes({ entry }: { entry: AuditEntry }) {
+  if (entry.toolCall) {
+    return <ToolCallDetails tool={entry.target.id} call={entry.toolCall} />;
+  }
   if (entry.changes.length === 0) {
     return <span className="text-muted-foreground">No field values</span>;
   }

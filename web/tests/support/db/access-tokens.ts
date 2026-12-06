@@ -51,6 +51,38 @@ export async function topUpActiveAccessTokens(
   }
 }
 
+/**
+ * Inserts one active read-only token with a usable secret and returns it,
+ * so a spec can call /api/mcp without going through the reveal page.
+ */
+export async function insertReadAccessToken(
+  username: string,
+  name: string,
+): Promise<{ id: string; token: string }> {
+  assertTestDatabase(DATABASE_URL);
+  const id = tokenId();
+  const token = `hrm_pat_${id}_${randomBytes(32).toString("base64url")}`;
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    const { rowCount } = await client.query(
+      `INSERT INTO access_tokens (id, user_id, name, token_hash, scopes, created_at, expires_at)
+       SELECT $1, u.id, $2, $3, ARRAY['read'], now(), now() + interval '30 days'
+         FROM users u WHERE u.username = $4`,
+      [
+        id,
+        name,
+        createHash("sha256").update(token, "utf8").digest("hex"),
+        username,
+      ],
+    );
+    if (rowCount !== 1) throw new Error(`No user ${username}`);
+  } finally {
+    await client.end();
+  }
+  return { id, token };
+}
+
 /** Revokes every token a user has, so a spec starts with none active. */
 export async function revokeAllAccessTokens(username: string): Promise<void> {
   assertTestDatabase(DATABASE_URL);

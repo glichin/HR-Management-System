@@ -80,6 +80,23 @@ export interface AuditActorRef {
   username: string;
 }
 
+/**
+ * What a TOOL_CALL entry records (ADR-0010 section 8): ids and the outcome,
+ * never arguments or outputs. The tool name is the entry's target id.
+ */
+export interface AuditToolCall {
+  /** The access token the call was made with. */
+  tokenId: string | null;
+  /** "OK", or the error code the call failed with (e.g. FORBIDDEN). */
+  outcome: string;
+  /** The kind of record the target ids refer to, e.g. "Employee". */
+  targetType: string | null;
+  /** Ids of the records returned or changed. */
+  targetIds: string[];
+  /** True when the stored list was cut at MCP_AUDIT_MAX_TARGET_IDS. */
+  targetIdsTruncated: boolean;
+}
+
 export interface AuditEntry {
   id: number;
   createdAt: UtcTimestamp;
@@ -89,6 +106,8 @@ export interface AuditEntry {
   source: AuditSource;
   target: { type: AuditTargetType; id: string; label: string | null };
   changes: AuditChange[];
+  /** Set for TOOL_CALL entries only. */
+  toolCall: AuditToolCall | null;
 }
 
 export interface AuditFilter {

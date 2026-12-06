@@ -9,6 +9,7 @@ import {
   type AuditEntry,
   type AuditService,
   type AuditTargetType,
+  type AuditToolCall,
   type AuditValue,
 } from "@/contracts/audit";
 import type { Prisma } from "@/generated/prisma/client";
@@ -29,6 +30,30 @@ function toChanges(raw: Prisma.JsonValue): AuditChange[] {
     const v = (value ?? {}) as { before?: AuditValue; after?: AuditValue };
     return { field, before: v.before ?? null, after: v.after ?? null };
   });
+}
+
+/**
+ * Reads a TOOL_CALL entry's details. Only the known keys are kept, so nothing
+ * else stored in `details` can reach the page.
+ */
+export function toToolCall(
+  tokenId: string | null,
+  details: Prisma.JsonValue,
+): AuditToolCall {
+  const d =
+    details && typeof details === "object" && !Array.isArray(details)
+      ? (details as Record<string, unknown>)
+      : {};
+  const ids = Array.isArray(d.targetIds) ? d.targetIds : [];
+  return {
+    tokenId,
+    outcome: typeof d.outcome === "string" ? d.outcome : "UNKNOWN",
+    targetType: typeof d.targetType === "string" ? d.targetType : null,
+    targetIds: ids
+      .filter((id) => typeof id === "string" || typeof id === "number")
+      .map(String),
+    targetIdsTruncated: d.targetIdsTruncated === true,
+  };
 }
 
 function numericIds(ids: string[]): number[] {
@@ -143,6 +168,7 @@ export const auditService: AuditService = {
         targetId: true,
         changes: true,
         details: true,
+        tokenId: true,
         actor: { select: actorSelect },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -167,6 +193,8 @@ export const auditService: AuditService = {
         label: labelOf(labels, r),
       },
       changes: toChanges(r.changes),
+      toolCall:
+        r.action === "TOOL_CALL" ? toToolCall(r.tokenId, r.details) : null,
     }));
   },
 
