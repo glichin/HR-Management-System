@@ -14,22 +14,26 @@ COPY package.json package-lock.json .npmrc ./
 # The root postinstall (prisma generate) needs the schema, and the builder
 # stage runs it anyway, so it is dropped here; dependency install scripts
 # (prisma engines, esbuild) still run.
-RUN --mount=type=cache,target=/root/.npm     npm pkg delete scripts.postinstall && npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    npm pkg delete scripts.postinstall && npm ci
 
-FROM base AS builder
-COPY --from=deps /app/node_modules ./node_modules
+# builder and migrator start FROM deps so node_modules (about 1 GB) is one
+# shared layer. COPY --from would write a new copy per stage, and each copy is
+# another large blob for CI to export to the GitHub Actions layer cache.
+FROM deps AS builder
 COPY . .
 ENV SKIP_ENV_VALIDATION=1
-RUN npx prisma generate && npm run build
+# .next/cache is a cache mount so it stays out of the exported builder layer.
+RUN --mount=type=cache,target=/app/.next/cache \
+    npx prisma generate && npm run build
 RUN node_modules/.bin/esbuild scripts/create-admin.ts --bundle --platform=node --format=esm \
       --packages=external --tsconfig=scripts/tsconfig.cli.json \
       --outfile=/out/create-admin.mjs
 
-FROM base AS migrator
+FROM deps AS migrator
 ENV NODE_ENV=production \
     PRISMA_HIDE_UPDATE_MESSAGE=1
 RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs migrator
-COPY --from=deps --chown=migrator:nodejs /app/node_modules ./node_modules
 COPY --chown=migrator:nodejs package.json prisma7.config.ts ./
 COPY --chown=migrator:nodejs prisma ./prisma
 COPY --from=builder --chown=migrator:nodejs /out/create-admin.mjs ./create-admin.mjs

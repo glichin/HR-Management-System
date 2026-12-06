@@ -13,3 +13,7 @@ src/generated
 Dockerfile
 .dockerignore
 .git
+tests
+playwright.config.ts
+playwright.global-setup.ts
+*.md
