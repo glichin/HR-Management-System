@@ -1,10 +1,13 @@
 # HR Management System
 
 A web app for managing employees, departments and positions, leave requests,
-performance appraisals and company notices, with an audit log of every
-change. Two roles share one login: `HR_ADMIN` manages people and records and
-reads the audit log, and `EMPLOYEE` sees their own data and the notice board.
-Both can apply for leave. Users can optionally connect an AI assistant
+performance appraisals and company notices, with an audit log of changes to
+employees, logins and leave. Two roles share one login: `HR_ADMIN` manages
+people and records and reads the audit log, and `EMPLOYEE` sees their own data
+and the notice board. Both can apply for leave. HR admins can import employees
+from a CSV file and export data as CSV or JSON on the **Import and export**
+page (`/data`). The app can optionally email HR when leave is requested and
+the employee when it is decided. Users can optionally connect an AI assistant
 ([below](#ai-assistant-access-mcp)).
 
 The app lives in [`web/`](web/). Deployment files (`docker-compose.yml`,
@@ -95,10 +98,12 @@ and ports 80 and 443 open (Caddy gets the TLS certificate automatically).
    `COMPOSE_FILE` makes every command include `compose.prod.yml`. `create-admin`
    is idempotent and never prints the password.
 
-3. Update to a new version:
+3. Update to a new version. Run released versions, not `main`: check out the
+   release tag (here `v1.0.0`). What changed in each version is on the
+   [Releases page](https://github.com/glichin/HR-Management-System/releases).
 
    ```bash
-   git pull
+   git fetch --tags && git checkout v1.0.0
    docker compose build
    docker compose run --rm web-migrate
    docker compose up -d
