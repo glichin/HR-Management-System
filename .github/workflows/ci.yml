@@ -199,8 +199,8 @@ jobs:
           context: web
           target: runner
           push: false
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web,compression=zstd
+          cache-from: type=gha,scope=web-coldtest
+          cache-to: type=gha,mode=max,scope=web-coldtest,compression=zstd
       - name: Build migrator image
         uses: docker/build-push-action@v7
         with:
@@ -208,6 +208,6 @@ jobs:
           target: migrator
           push: false
           cache-from: |
-            type=gha,scope=web-migrator
-            type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web-migrator,compression=zstd
+            type=gha,scope=web-migrator-coldtest
+            type=gha,scope=web-coldtest
+          cache-to: type=gha,mode=max,scope=web-migrator-coldtest,compression=zstd
