@@ -4,7 +4,7 @@
 
 **Change at approval:** the founder removed B4 (two-factor login for HR admins). It is out of the roadmap, and the B numbers below keep their original values, so there is no B4.
 
-Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26.
+Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26. Section 4.4 (Python backend) was added on 2026-12-22.
 
 **Summary:** We should not compete with Rippling or BambooHR on breadth. Our opening is a modern, light, self-hosted HR core for organisations of about 20 to 500 people. These are teams that want to own their employee data (EU and regulated buyers), that have staff without company email, or that are tired of per-seat SaaS pricing with seat minimums and paid tiers for SSO. Open-source alternatives are either dated (OrangeHRM) or ERP-heavy (Frappe HR, Odoo). Today the product is a clean, secure rebuild of a legacy app, but its one daily workflow, leave, has no balances, no managers and no holiday calendar. **Top recommendation: after the launch blockers, build a real leave engine with manager approvals.** It is the loop every evaluator tests first, and it is where the incumbents' reviews show specific, fixable complaints.
 
@@ -177,6 +177,17 @@ Suggested order: B1–B3, B5–B6 (B4 removed), then Bet 1, then Bet 2, then Bet
 - **Native iOS and Android apps.** A PWA covers the frontline need at a fraction of the cost.
 - **A full performance suite** (360s, OKRs, calibration) before leave works. The current appraisal log is enough for launch.
 - **Engagement surveys, recognition or an intranet.** Crowded, and outside the core.
+
+### 4.4 Platform: move the backend to Python
+**Founder decision, 2026-12-22:** the backend moves to Python. It is not ranked against the bets above yet.
+
+Today the backend is TypeScript inside the Next.js app in `web/`: Prisma 7 on PostgreSQL, Better Auth, server actions, and the in-app `/api/mcp` server. Moving to Python means splitting the backend out of Next.js into its own service. That reverses the earlier call to keep one app with no separate API ([ADR-0001](../architecture/adr/0001-stack.md), [ADR-0010](../architecture/adr/0010-mcp-server.md)).
+
+Open questions for the founder:
+- Which Python framework?
+- When: before, after or alongside Bet 1?
+- Where does it rank against the bets in 4.1?
+- Migration approach: a full rewrite, or moving one area at a time behind an API?
 
 ---
 
