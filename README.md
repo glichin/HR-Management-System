@@ -1,5 +1,7 @@
 # HR Management System
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 A web app for managing employees, departments and positions, leave requests,
 performance appraisals and company notices, with an audit log of changes to
 employees, logins and leave. Two roles share one login: `HR_ADMIN` manages
@@ -167,4 +169,7 @@ approved. Setup, client config, rate limits and token security:
 
 ## License
 
-See [`LICENSE`](LICENSE).
+Licensed under MITNC-1.0 (SPDX `LicenseRef-MITNC-1.0`), a source-available
+license derived from MIT. It is not an OSI-approved open source license. See
+[`LICENSE`](LICENSE). Releases up to and including v1.0.1 were published under
+MIT and remain under MIT.
