@@ -3,27 +3,30 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Request
+from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
-from hr_api.auth import Identity, LoginState
 from hr_api.models import Employee, EmploymentStatus, Role, User
 
 NOW = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+APP_URL = "https://hr.test"
+KEYCLOAK_SETTINGS: dict[str, Any] = {
+    "keycloak_public_url": f"{APP_URL}/auth",
+    "keycloak_internal_url": "http://keycloak.test:8080/auth",
+    "keycloak_client_secret": SecretStr("test-only-client-secret-0123456789"),
+    "better_auth_url": APP_URL,
+}
 
 
 class HeaderSessionProvider:
     """Test only: trusts request headers. Never import this from hr_api."""
 
-    def identify(self, request: Request) -> Identity | None:
-        user_id = request.headers.get("x-test-user")
-        if user_id is None:
-            return None
-        state = LoginState(request.headers.get("x-test-login-state", LoginState.ACTIVE))
-        return Identity(user_id=user_id, login_state=state)
+    def identify(self, request: Request) -> str | None:
+        return request.headers.get("x-test-user")
 
 
-def signed_in(user_id: str, state: LoginState = LoginState.ACTIVE) -> dict[str, str]:
-    return {"x-test-user": user_id, "x-test-login-state": state}
+def signed_in(user_id: str) -> dict[str, str]:
+    return {"x-test-user": user_id}
 
 
 def add_employee(tx: Session, *, terminated: bool = False, **columns: Any) -> Employee:

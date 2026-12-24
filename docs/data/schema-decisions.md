@@ -59,6 +59,7 @@ Prisma schema can't express these. They are hand-written in the migrations: in `
 | `employees.hire_date` | Optional calendar date (`@db.Date`, ADR-0007). Future dates are allowed (a signed offer with a later start), within the 1900–2100 input range. |
 | `users.email` + `users.email_is_placeholder` | Better Auth requires a unique email on every account, but `employees.email` is optional and not unique. The login email is the employee's email, lower-cased, when it is present, plausible and not used by another account. Otherwise it is **`<username>@users.invalid`** (RFC 2606, never routes; unique because usernames are) with `email_is_placeholder = true`. The app shows "No email on file" and never sends mail to it. |
 | `users.must_change_password` | `true` while the user holds an HR-issued temporary password (account creation, password reset). Cleared by `changePassword`. `create-admin` sets a known password, so it leaves this `false`. |
+| `users.keycloak_user_id`, `users.login_state` | Added for ADR-0013 (§9). NULL and `ACTIVE` on existing and v1.0.x rows; v1.0.x neither reads nor writes them. |
 | `users.disabled_at` | Login is blocked while it's set (director ruling 5). `terminateEmployee` sets it; it also works for users with no employee record. |
 | `accounts.password` | argon2id only (`@node-rs/argon2`), on the `provider_id = 'credential'` row with `account_id = user_id`. The seed and test fixtures use argon2id too. |
 
@@ -97,3 +98,14 @@ Better Auth constraints that drove decisions: `user.email` is **required and uni
 | `access_tokens` | One row per personal access token. `id` is the public 8-character base32 id from `hrm_pat_<id>_<secret>` (PK, shown in the UI). `token_hash` is the hex SHA-256 of the full token, `UNIQUE`; the secret itself is never stored. A fast hash is correct here: the secret is 256 random bits, and lookup is an indexed exact match. `scopes` is `text[]` (CHECK, §3). `expires_at` is required and at most 90 days out. `revoked_at` marks revocation; rows are never deleted, because audit entries reference them (`audit_logs.token_id`, `Restrict`). `last_used_at` is written at most once per 5 minutes per token, off the request's critical path. `user_id` is `Restrict` like every other user reference. Index `(user_id, revoked_at)` serves the per-user list and the 10-active-token cap. Only `web/src/auth` writes this table (ADR-0004 rule 10). |
 | `org_settings` | Exactly one row, `id = 1` (CHECK), inserted by the migration. `mcp_enabled` (default `false`) is the in-app switch HR admins toggle; it has no effect while env `MCP_ENABLED` is off. `updated_by` (FK → `users.id`, `Restrict`) and `updated_at` record the last change; the audit log has the history. Test resets truncate the table, so code treats a missing row as the defaults and writes it with an upsert. |
 | Turning MCP off | Neither switch revokes tokens; revocation is per token, or for all of a user's tokens on termination and HR password reset. |
+
+## 9. Sign-in with Keycloak (ADR-0013, migration `20261224000000_keycloak_sign_in`)
+
+The only schema change ADR-0013 allows before its last phase. It only adds, so v1.0.x runs on the migrated database. Only `api/` uses these columns and tables.
+
+| Item | Decision |
+|---|---|
+| `users.keycloak_user_id` | The `sub` of Keycloak's tokens, unique. NULL means not in Keycloak yet: such a user cannot sign in there. |
+| `users.login_state` | `PENDING` while Keycloak has not caught up with a create or reset. Blocks sign-in and existing sessions. |
+| `app_sessions` | `token_hash` is the hex SHA-256 of the cookie value and the primary key. `keycloak_session_id` is the `sid` that back-channel logout names. `id_token` is encrypted by the API and only used to end the Keycloak session. CHECK: at most 7 days between `created_at` and `expires_at`. `Cascade` from `users`, like `sessions`. |
+| `identity_jobs` | One row per change that Keycloak still has to follow (`CREATE`, `RESET`, `TERMINATE`); `completed_at` is NULL until done. `PASSWORD_CHANGED` rows record handled password-change events; the unique `keycloak_event_id` (CHECK: set for these only) keeps an event from being handled twice. `last_error` must not contain passwords or personal data. Nothing writes this table before phase 2. |

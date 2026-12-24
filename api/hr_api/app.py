@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -11,6 +12,11 @@ from hr_api.db import Database
 from hr_api.errors import install_error_handling
 from hr_api.org import routes as org
 from hr_api.settings import Settings
+from hr_api.sign_in import routes as sign_in
+from hr_api.sign_in.flow import SignIn
+from hr_api.sign_in.service import CookieSessionProvider
+
+logger = logging.getLogger(__name__)
 
 
 def _operation_id(route: APIRoute) -> str:
@@ -34,8 +40,15 @@ def create_app(settings: Settings, *, session_provider: SessionProvider | None =
         lifespan=lifespan,
     )
     app.state.database = database
+    app.state.sign_in = None
+    if settings.keycloak is None:
+        logger.warning("Keycloak settings are missing. Nobody can sign in.")
+    else:
+        app.state.sign_in = SignIn(settings.keycloak)
+        if session_provider is None:
+            session_provider = CookieSessionProvider(database, settings.keycloak.app_url)
     app.state.session_provider = session_provider
     install_error_handling(app)
-    for router in (health.router, org.router):
+    for router in (health.router, sign_in.router, org.router):
         app.include_router(router, prefix="/api")
     return app

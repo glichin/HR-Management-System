@@ -60,6 +60,34 @@ export type Health = {
     status: 'ok' | 'unavailable';
 };
 
+/**
+ * Me
+ */
+export type Me = {
+    /**
+     * Userid
+     */
+    userId: string;
+    /**
+     * Employeeid
+     */
+    employeeId: number | null;
+    /**
+     * Username
+     */
+    username: string;
+    /**
+     * Displayname
+     */
+    displayName: string;
+    role: Role;
+};
+
+/**
+ * Role
+ */
+export type Role = 'EMPLOYEE' | 'HR_ADMIN';
+
 export type GetHealthData = {
     body?: never;
     path?: never;
@@ -84,6 +112,120 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type LoginData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Returnto
+         *
+         * Path in the app to open afterwards
+         */
+        returnTo?: string | null;
+    };
+    url: '/api/auth/login';
+};
+
+export type LoginErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type ChangePasswordData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Returnto
+         *
+         * Path in the app to open afterwards
+         */
+        returnTo?: string | null;
+    };
+    url: '/api/auth/change-password';
+};
+
+export type ChangePasswordErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
+
+export type ChangePasswordResponses = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type ChangePasswordResponse = ChangePasswordResponses[keyof ChangePasswordResponses];
+
+export type LogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type LogoutErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
+export type LogoutResponses = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type GetMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type GetMeErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type GetMeError = GetMeErrors[keyof GetMeErrors];
+
+export type GetMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: Me;
+};
+
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
 export type ListDepartmentsData = {
     body?: never;
