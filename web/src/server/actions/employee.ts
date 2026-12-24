@@ -2,6 +2,7 @@
 
 import { Role } from "@/contracts/auth";
 import {
+  createEmployeeLoginActionSchema,
   createEmployeeSchema,
   resetEmployeePasswordSchema,
   terminateEmployeeSchema,
@@ -38,6 +39,20 @@ export const terminateEmployee = defineAction({
     const employee = await employeeService.terminateEmployee(actor, id);
     revalidateApp();
     return employee;
+  },
+});
+
+export const createEmployeeLogin = defineAction({
+  role: Role.HR_ADMIN,
+  schema: createEmployeeLoginActionSchema,
+  handler: async (actor, { id, ...input }) => {
+    const credentials = await employeeService.createEmployeeLogin(
+      actor,
+      id,
+      input,
+    );
+    revalidateApp();
+    return credentials;
   },
 });
 

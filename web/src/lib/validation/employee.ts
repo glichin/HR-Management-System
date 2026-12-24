@@ -8,6 +8,7 @@ import {
   MARITAL_STATUSES,
   USERNAME_PATTERN,
   type CreateEmployeeInput,
+  type CreateEmployeeLoginInput,
   type EmployeeStatusFilter,
   type UpdateEmployeeInput,
 } from "@/contracts/employee";
@@ -126,6 +127,14 @@ export const updateEmployeeSchema = z.object(
 export const updateEmployeeActionSchema = updateEmployeeSchema.extend({
   id: entityIdSchema,
 });
+
+export const createEmployeeLoginSchema = z.object({
+  username: usernameField,
+}) satisfies z.ZodType<CreateEmployeeLoginInput>;
+
+export const createEmployeeLoginActionSchema = createEmployeeLoginSchema.extend(
+  { id: entityIdSchema },
+);
 
 export const terminateEmployeeSchema = idInputSchema;
 export const resetEmployeePasswordSchema = idInputSchema;

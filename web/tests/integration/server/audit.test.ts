@@ -12,6 +12,7 @@ import { leaveService } from "@/server/leave/service";
 import {
   db,
   makeDepartment,
+  makeEmployee,
   makePerson,
   makePosition,
   recordingAccountAdmin,
@@ -240,6 +241,32 @@ describe("audit entries are written with each change", () => {
     const rows = await entries();
     expect(rows.map((x) => x.source)).toEqual(["MCP", "MCP", "MCP"]);
     expect(rows[2]!.targetId).toBe(String(r.id));
+  });
+
+  it("createEmployeeLogin: one ACCOUNT CREATE by the actor, without the password", async () => {
+    const { hr } = await setup();
+    const e = await makeEmployee();
+    const creds = await employeeService.createEmployeeLogin(hr.actor, e.id, {});
+    const user = await db.user.findUniqueOrThrow({
+      where: { employeeId: e.id },
+      include: { accounts: true },
+    });
+    const rows = await entries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actorUserId: hr.user.id,
+      action: "CREATE",
+      targetType: "ACCOUNT",
+      targetId: user.id,
+    });
+    expect(rows[0]!.changes).toMatchObject({
+      username: { before: null, after: creds.username },
+      employeeId: { before: null, after: e.id },
+      role: { before: null, after: "EMPLOYEE" },
+    });
+    const logged = JSON.stringify(rows);
+    expect(logged).not.toContain(creds.temporaryPassword);
+    expect(logged).not.toContain(user.accounts[0]!.password!);
   });
 
   it("resetEmployeePassword: one ACCOUNT UPDATE with the password redacted", async () => {

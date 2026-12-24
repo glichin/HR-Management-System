@@ -112,7 +112,8 @@ Implemented by Backend in `web/src/server/employee/`. Types: `contracts/employee
 | `createEmployee(actor, CreateEmployeeInput)` | HR_ADMIN | → `CreateEmployeeResult { employee, credentials }` | `VALIDATION`, `CONFLICT` (username, employee number) |
 | `updateEmployee(actor, id, UpdateEmployeeInput)` | HR_ADMIN | → `EmployeeDetail` | `NOT_FOUND`, `VALIDATION`, `CONFLICT` (terminated, employee number) |
 | `terminateEmployee(actor, id)` **[CHANGE]** | HR_ADMIN | → `EmployeeDetail` | `NOT_FOUND`, `CONFLICT` (self / last active HR admin / already terminated) |
-| `resetEmployeePassword(actor, id)` **[NEW, approved]** | HR_ADMIN | → `IssuedCredentials` | `NOT_FOUND`, `CONFLICT` (terminated) |
+| `createEmployeeLogin(actor, id, { username? })` **[NEW]** | HR_ADMIN | → `IssuedCredentials` | `NOT_FOUND`, `VALIDATION`, `CONFLICT` (terminated, already has a login, username) |
+| `resetEmployeePassword(actor, id)` **[NEW, approved]** | HR_ADMIN | → `IssuedCredentials` | `NOT_FOUND` (also when there is no login), `CONFLICT` (terminated) |
 
 ### Field rules (`CreateEmployeeInput` / `UpdateEmployeeInput`)
 
@@ -133,17 +134,18 @@ The legacy form said "All fields are mandatory except Middle name". We now enfor
 | gender | optional: `MALE` \| `FEMALE` \| `NON_BINARY` \| `PREFER_NOT_TO_SAY`; blank is null | `1` / `0`, default male |
 | maritalStatus | `SINGLE` \| `MARRIED` \| `DIVORCED` | lower-case strings, `"0"` if not chosen |
 | dateOfBirth | `IsoDate`, in the past. The server accepts dates up to the UTC date + 1 day, because the viewer's time zone is unknown (ADR-0007 rule 4); the client form checks against the browser's local date. | free text "01 Jan 2019" |
-| username (create only) | optional, `USERNAME_PATTERN` (3–30 chars of `[a-z0-9._]`), unique (case-insensitive). Default `first.last`, with `2`, `3`… added if taken. | `person.Name = firstName` |
+| username (create and create login only) | optional, `USERNAME_PATTERN` (3–30 chars of `[a-z0-9._]`), unique (case-insensitive). Default `first.last`, with `2`, `3`… added if taken. | `person.Name = firstName` |
 
 ### Business rules
 
 1. **Employee ID generation [CHANGE]:** the database assigns ids (identity/sequence). Legacy computed `max(id)+1` when the form loaded and trusted the read-only field the browser sent back, which races when two HR users add employees at once.
 2. **Create** inserts an `ACTIVE` employee and its login account through `AccountAdminApi.createLoginAccount(tx, …)` (role `EMPLOYEE`, random temporary password of at least 12 characters, `mustChangePassword = true`) in **one transaction**. The plain temporary password is returned once in `credentials` and shown to HR on the success screen. It is never logged or stored in plain text. **[CHANGE]** Legacy generated an 8-character random password that nobody could ever see, so new employees could not log in.
+2a. **Create login** gives an `ACTIVE` employee without a login (one added by CSV import) the same account that Create does: same username rules, role `EMPLOYEE`, one-time temporary password, forced password change, and a placeholder login email when theirs is missing or taken. It runs in one transaction and locks the employee row, so of two concurrent requests one gets `CONFLICT`. The employee page shows **Create login** while there is no login, and **Reset password** once there is.
 3. New accounts are always `EMPLOYEE` (parity: there is no UI to create HR admins. The seed and `npm run create-admin` create them).
 4. **Update** does not touch the username or the role. **[CHANGE]** Legacy set `person.Name` to the new first name, which changed the login name. When the name changes and the employee has an account, the linked user's **display name** follows: `AccountAdminApi.updateDisplayName`, called in the same transaction.
 5. **Termination replaces delete [CHANGE, director ruling].** Employees have `status: ACTIVE | TERMINATED` and `terminatedAt`. `terminateEmployee` runs in one transaction: sets `status = TERMINATED` and `terminatedAt = now`, calls `AccountAdminApi.disableLogin`, which sets `users.disabledAt` (no sign-in, all sessions revoked), and sets the employee's `PENDING` leave requests to `REJECTED` (`decidedBy = actor`). Leave and appraisal history is **kept**. Blocked with `CONFLICT` for yourself, the last active `HR_ADMIN`, or someone already terminated. There is **no hard delete in v1** and no reinstatement. Legacy hard-deleted `employee` + `person` and left leave/performance rows pointing at nothing.
 6. **Listing [CHANGE]:** by default shows ACTIVE employees only, the HR admin included, with a role badge, plus a filter for Terminated/All. Legacy hid `id == 1` by hard-coding it.
-6a. Terminated employees can't be edited or have their password reset, and don't appear in pickers (appraisals). Their usernames stay reserved. In leave and appraisal lists they appear with a "Terminated" marker (`employee.status` on `EmployeeRef`).
+6a. Terminated employees can't be edited, given a login or have their password reset, and don't appear in pickers (appraisals). Their usernames stay reserved. In leave and appraisal lists they appear with a "Terminated" marker (`employee.status` on `EmployeeRef`).
 6c. **Usernames:** new accounts must match `USERNAME_PATTERN` (3–30 chars of `[a-z0-9._]`, the Better Auth username plugin default). The default is `first.last` (plus a number if taken).
 6d. **Placeholder login email:** `EmployeeDetail.emailIsPlaceholder` mirrors `users.emailIsPlaceholder`. When it's true, the profile shows "No email on file" instead of the `@users.invalid` address. The address itself never appears in the UI.
 7. **Visibility:** EMPLOYEE can only see their own record through `getMyProfile`/`getEmployee(own id)`. **[CHANGE]** In legacy any logged-in user could open `/hr/viewDetails?id=N` for anyone.
@@ -333,7 +335,7 @@ CSV import of employees and full data export (ADR-0012, spec `docs/design/csv-im
 
 ### Business rules
 
-1. Import creates employees, departments and positions only, never login accounts. Required cells: employee number, first name, last name, department, position, hire date.
+1. Import creates employees, departments and positions only, never login accounts; HR creates those per person with `createEmployeeLogin`. Required cells: employee number, first name, last name, department, position, hire date.
 2. Commit is one transaction: all of it or none of it. It re-plans under an advisory lock and saves nothing if the plan no longer matches the dry run's fingerprint.
 3. Existing employees (matched by employee number, or by email when they have no number) are skipped by default; `update` writes only non-empty mapped cells and never changes status or terminated employees.
 4. The employee CSV export has the template's columns, so it re-imports into a fresh install as the same records (a terminated employee's termination date becomes the import time).

@@ -558,6 +558,138 @@ describe("employeeService.terminateEmployee", () => {
   });
 });
 
+describe("employeeService.createEmployeeLogin", () => {
+  it("creates the login that creating an employee would", async () => {
+    const { service, hr, accounts } = await setup();
+    const e = await makeEmployee({
+      firstName: "Ivy",
+      middleName: "M",
+      lastName: "Import",
+      email: "ivy@example.com",
+    });
+    const creds = await service.createEmployeeLogin(hr.actor, e.id, {});
+    expect(creds.username).toBe("ivy.import");
+    expect(creds.temporaryPassword.length).toBeGreaterThanOrEqual(12);
+    expect(accounts.calls).toEqual(["create:ivy.import"]);
+    expect(
+      await db.user.findUniqueOrThrow({ where: { employeeId: e.id } }),
+    ).toMatchObject({
+      username: "ivy.import",
+      name: "Ivy M Import",
+      email: "ivy@example.com",
+      emailIsPlaceholder: false,
+      role: "EMPLOYEE",
+      mustChangePassword: true,
+    });
+    expect((await service.getEmployee(hr.actor, e.id)).username).toBe(
+      "ivy.import",
+    );
+  });
+
+  it("accepts a chosen username; a missing email gets the placeholder", async () => {
+    const { service, hr } = await setup();
+    const e = await makeEmployee({ email: null });
+    const creds = await service.createEmployeeLogin(hr.actor, e.id, {
+      username: " Chosen.Name ",
+    });
+    expect(creds.username).toBe("chosen.name");
+    expect(
+      await db.user.findUniqueOrThrow({ where: { employeeId: e.id } }),
+    ).toMatchObject({
+      email: "chosen.name@users.invalid",
+      emailIsPlaceholder: true,
+    });
+  });
+
+  it("is FORBIDDEN for employees, even for their own record", async () => {
+    const { service } = await setup();
+    const e = await makeEmployee();
+    const user = await makeUser(null, "EMPLOYEE");
+    const actor = {
+      userId: user.id,
+      employeeId: e.id,
+      role: "EMPLOYEE" as const,
+    };
+    expect(
+      (await rejection(service.createEmployeeLogin(actor, e.id, {}))).code,
+    ).toBe("FORBIDDEN");
+    expect(await db.user.count({ where: { employeeId: e.id } })).toBe(0);
+  });
+
+  it("refuses an unknown employee, a terminated one and one with a login", async () => {
+    const { service, hr, emp, accounts } = await setup();
+    const gone = await makeEmployee({
+      employmentStatus: "TERMINATED",
+      terminatedAt: new Date(),
+    });
+    expect(
+      await rejection(service.createEmployeeLogin(hr.actor, 999_999, {})),
+    ).toMatchObject({ code: "NOT_FOUND" });
+    expect(
+      await rejection(service.createEmployeeLogin(hr.actor, gone.id, {})),
+    ).toMatchObject({
+      code: "CONFLICT",
+      message: "Terminated employees can't be given a login.",
+    });
+    expect(
+      await rejection(
+        service.createEmployeeLogin(hr.actor, emp.employee.id, {}),
+      ),
+    ).toMatchObject({
+      code: "CONFLICT",
+      message: "This employee already has a login account.",
+    });
+    expect(accounts.calls).toEqual([]);
+  });
+
+  it("a taken username is CONFLICT on username; nothing is written", async () => {
+    const { service, hr, emp } = await setup();
+    const e = await makeEmployee();
+    expect(
+      await rejection(
+        service.createEmployeeLogin(hr.actor, e.id, {
+          username: emp.user.username.toUpperCase(),
+        }),
+      ),
+    ).toMatchObject({
+      code: "CONFLICT",
+      fieldErrors: { username: ["This username is already taken"] },
+    });
+    expect(await db.user.count({ where: { employeeId: e.id } })).toBe(0);
+    expect(await db.auditLog.count()).toBe(0);
+  });
+
+  it("two HR admins at once: one login, the other gets CONFLICT", async () => {
+    const { service, hr } = await setup();
+    const other = await makePerson("HR_ADMIN");
+    const e = await makeEmployee();
+    const results = await Promise.allSettled([
+      service.createEmployeeLogin(hr.actor, e.id, { username: "first.one" }),
+      service.createEmployeeLogin(other.actor, e.id, {
+        username: "second.one",
+      }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")?.reason).toMatchObject({
+      code: "CONFLICT",
+      message: "This employee already has a login account.",
+    });
+    expect(await db.user.count({ where: { employeeId: e.id } })).toBe(1);
+    expect(await db.auditLog.count()).toBe(1);
+  });
+
+  it("rolls back the account and its audit entry when a later step fails", async () => {
+    const { hr } = await setup();
+    const failing = createEmployeeService(
+      recordingAccountAdmin("createLoginAccount").api,
+    );
+    const e = await makeEmployee();
+    await rejection(failing.createEmployeeLogin(hr.actor, e.id, {}));
+    expect(await db.user.count({ where: { employeeId: e.id } })).toBe(0);
+    expect(await db.auditLog.count()).toBe(0);
+  });
+});
+
 describe("employeeService.resetEmployeePassword", () => {
   it("issues a temporary password through AccountAdminApi", async () => {
     const { service, hr, emp, accounts } = await setup();

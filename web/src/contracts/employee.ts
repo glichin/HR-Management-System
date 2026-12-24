@@ -147,6 +147,8 @@ export interface CreateEmployeeInput {
   username?: string;
 }
 
+export type CreateEmployeeLoginInput = Pick<CreateEmployeeInput, "username">;
+
 export type UpdateEmployeeInput = Omit<CreateEmployeeInput, "username">;
 
 export interface CreateEmployeeResult {
@@ -180,6 +182,13 @@ export interface EmployeeService {
   ): Promise<EmployeeDetail>;
 
   terminateEmployee(actor: Actor, id: EmployeeId): Promise<EmployeeDetail>;
+
+  /** For an ACTIVE employee without a login, e.g. one added by CSV import. */
+  createEmployeeLogin(
+    actor: Actor,
+    id: EmployeeId,
+    input: CreateEmployeeLoginInput,
+  ): Promise<IssuedCredentials>;
 
   resetEmployeePassword(
     actor: Actor,

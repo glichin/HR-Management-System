@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   DEFAULT_EMPLOYMENT_TYPE,
   EMPLOYEE_NUMBER_MAX,
-  USERNAME_PATTERN,
   type CreateEmployeeResult,
   type EmployeeDetail,
   type EmployeeFormOptions,
@@ -28,6 +27,8 @@ import {
 import { createEmployee, updateEmployee } from "@/server/actions/employee";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
+
+import { UsernameField } from "./username-field";
 
 export function EmployeeForm({
   mode,
@@ -234,18 +235,7 @@ export function EmployeeForm({
           <Separator />
           <FieldSet>
             <FieldLegend>Login</FieldLegend>
-            <TextField
-              name="username"
-              label="Username"
-              pattern={USERNAME_PATTERN.replace(/^\^|\$$/g, "")}
-              minLength={3}
-              maxLength={30}
-              autoCapitalize="none"
-              spellCheck={false}
-              autoComplete="off"
-              className="sm:max-w-sm"
-              description="3–30 lower-case letters, digits, dots or underscores. Leave blank to use first.last. A temporary password is generated and shown once after saving."
-            />
+            <UsernameField className="sm:max-w-sm" />
           </FieldSet>
         </>
       )}

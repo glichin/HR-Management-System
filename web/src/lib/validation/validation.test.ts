@@ -5,6 +5,7 @@ import {
   changePasswordSchema,
   createAppraisalSchema,
   createDepartmentSchema,
+  createEmployeeLoginActionSchema,
   createEmployeeSchema,
   createNoticeSchema,
   createPositionSchema,
@@ -221,6 +222,22 @@ describe("createEmployeeSchema", () => {
       ).toBe(username);
     },
   );
+});
+
+describe("createEmployeeLoginActionSchema", () => {
+  it("coerces the id and applies the create form's username rules", () => {
+    const parse = (username: string) =>
+      createEmployeeLoginActionSchema.parse({ id: "7", username });
+    expect(parse(" Ada.L ")).toEqual({ id: 7, username: "ada.l" });
+    expect(parse(" ")).toEqual({ id: 7, username: undefined });
+    expect(
+      errorsOf(createEmployeeLoginActionSchema, { id: "7", username: "a b" })
+        .username,
+    ).toHaveLength(1);
+    expect(
+      errorsOf(createEmployeeLoginActionSchema, { username: "ada" }).id,
+    ).toHaveLength(1);
+  });
 });
 
 describe("employee job fields and gender", () => {
