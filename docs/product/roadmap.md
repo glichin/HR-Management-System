@@ -4,9 +4,11 @@
 
 **Change at approval:** the founder removed B4 (two-factor login for HR admins). It is out of the roadmap, and the B numbers below keep their original values, so there is no B4.
 
+**Change on 2026-12-24:** the founder removed Bet 2 (frontline mode). The other bets keep their numbers, so there is no Bet 2.
+
 Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26. Section 4.4 (Python backend) was added on 2026-12-22 and ordered before Bet 1 on 2026-12-23. Sections 1, 4 and 5 were brought up to date with v1.0.2 on 2026-12-24; the market research is still from 2026-11-25.
 
-**Summary:** We should not compete with Rippling or BambooHR on breadth. Our opening is a modern, light, self-hosted HR core for organisations of about 20 to 500 people. These are teams that want to own their employee data (EU and regulated buyers), that have staff without company email, or that are tired of per-seat SaaS pricing with seat minimums and paid tiers for SSO. Open-source alternatives are either dated (OrangeHRM) or ERP-heavy (Frappe HR, Odoo). Today the product is a clean, secure rebuild of a legacy app, but its one daily workflow, leave, has no balances, no managers and no holiday calendar. The launch blockers are done. **Top recommendation: after the Python backend move, build a real leave engine with manager approvals.** It is the loop every evaluator tests first, and it is where the incumbents' reviews show specific, fixable complaints.
+**Summary:** We should not compete with Rippling or BambooHR on breadth. Our opening is a modern, light, self-hosted HR core for organisations of about 20 to 500 people. These are teams that want to own their employee data (EU and regulated buyers), or that are tired of per-seat SaaS pricing with seat minimums and paid tiers for SSO. Open-source alternatives are either dated (OrangeHRM) or ERP-heavy (Frappe HR, Odoo). Today the product is a clean, secure rebuild of a legacy app, but its one daily workflow, leave, has no balances, no managers and no holiday calendar. The launch blockers are done. **Top recommendation: after the Python backend move, build a real leave engine with manager approvals.** It is the loop every evaluator tests first, and it is where the incumbents' reviews show specific, fixable complaints.
 
 ---
 
@@ -76,11 +78,11 @@ As of [v1.0.2](https://github.com/glichin/HR-Management-System/releases/tag/v1.0
 ## 3. Market gaps
 
 1. **A light, modern self-hosted core.** Between OrangeHRM (dated PHP/LAMP, usability complaints) and Frappe/Odoo (ERP weight, months to implement, Python customisation), nobody offers a "docker compose up and it's usable in an afternoon" HR core on a modern stack. We already have the deployment story (Compose, Caddy, migrations, backups doc). *Evidence:* [Software Advice OrangeHRM](https://www.softwareadvice.co.uk/software/2180/orangehrm), [Medevel on Frappe HR](https://medevel.com/frappe-hr/).
-2. **Staff without email.** Most HR SaaS assumes a work email for login and notifications. We already log in by username and tolerate placeholder emails. This is an accident of legacy parity that turns into a real advantage for retail, hospitality, manufacturing, care and NGOs. *Evidence:* [Staffbase](https://staffbase.com/blog/reach-employees-without-email-access).
+2. **Staff without email: not pursued** (founder, 2026-12-24). Most HR SaaS assumes a work email. We log in by username and accept employees without an email, and that stays, but frontline staff are not a target group. *Evidence from 2026-11-25:* [Staffbase](https://staffbase.com/blog/reach-employees-without-email-access).
 3. **The SaaS cost structure itself.** Per-seat pricing, seat minimums, paid add-ons, SSO tax and exit fees. A self-hosted product with SSO, export and all modules included removes every one of these. The contrarian call: don't build a SaaS pricing ladder at all for v1. *Evidence:* [DEV buyer's guide](https://dev.to/james_pinder_3e5813b28ad5/hr-software-for-small-business-a-buyers-guide-55lo), [Zeltser on SSO](https://zeltser.com/witholding-sso).
 4. **EU data control plus pay transparency** for 100–500-person EU firms that are too small for Workday but now face pay-gap reporting. This gap is real but slower and legally variable by country. *Evidence:* [Morgan Lewis](https://www.morganlewis.com/pubs/2026/06/eu-pay-transparency-directive-the-deadline-for-transposition-has-passed-what-now).
 
-**Target customer for v1:** an organisation of 20–300 people with one HR generalist and someone technical enough to run Docker. Mixed desk and non-desk staff. Often EU-based or data-sensitive (NGO, public-adjacent, healthcare-adjacent). Today they use spreadsheets or have outgrown a free tool.
+**Target customer for v1:** an organisation of 20–300 people with one HR generalist and someone technical enough to run Docker. Often EU-based or data-sensitive (NGO, public-adjacent, healthcare-adjacent). Today they use spreadsheets or have outgrown a free tool.
 
 ---
 
@@ -114,27 +116,18 @@ All shipped in v1.0.0. B4 (two-factor login) was removed by the founder and is n
   3. Requested days exclude weekends and the location's public holidays, and support half days or hours.
   4. A manager sees a team calendar showing both pending and approved leave before deciding.
 
-#### Bet 2: Frontline mode (no email needed)
-- **Problem:** Shift and site staff have no company email or laptop, so most HR tools lock them out.
-- **Target user:** retail, hospitality, manufacturing, care and NGO employers with mixed workforces.
-- **Evidence:** [Staffbase](https://staffbase.com/blog/reach-employees-without-email-access), [Netchex](https://netchex.com/?p=24026). We already have username login and placeholder emails (`docs/data/schema-decisions.md`).
-- **Scope:** installable PWA, mobile-first leave and notice screens, QR or one-time-code onboarding instead of temporary passwords, an optional shared-kiosk mode with PIN and short sessions, notices targeted by department with read acknowledgement.
-- **Size:** M
-- **Areas:** frontend, security (PIN and kiosk sessions, onboarding codes), backend
-- **Acceptance criteria:**
-  1. An employee with no email goes from a printed QR code to their first leave request in under 2 minutes on a phone.
-  2. A kiosk session auto-signs out after N minutes idle and can never reach HR pages.
-  3. HR can see which employees acknowledged an Urgent notice.
+Bet 2 (frontline mode) was removed by the founder on 2026-12-24 (see 4.3).
 
 #### Bet 3: "Own it in an afternoon" self-host package
 - **Problem:** Self-hosted HR tools are hard to install, upgrade and back up. SaaS tools lock in data and charge per seat.
 - **Target user:** a technical founder or IT generalist at an EU or data-sensitive SMB.
 - **Evidence:** OrangeHRM needs LAMP setup and gets support complaints ([FitSmallBusiness](https://fitsmallbusiness.com/orangehrm-review/)). Frappe HR takes months to implement ([Medevel](https://medevel.com/frappe-hr/)). Exit and export fees are a named SaaS cost ([Lattice](https://lattice.com/articles/hr-software-pricing)). Sovereignty pressure: [Orrick](https://www.orrick.com/en/Insights/2026/01/Data-Localization-and-the-Sovereign-Cloud-EU-Cloud-Regulations-Explained).
-- **Scope:** a single install script or prebuilt images on a registry, scheduled encrypted backups with a tested restore command, a first-run setup wizard in the browser (replacing the admin CLI), an in-app version and update notice, and a "data protection" page for buyers (where data lives, retention, a per-employee DSAR export).
+- **Ships earlier, with the Python release** ([ADR-0013](../architecture/adr/0013-python-backend.md), phase 7; founder, 2026-12-24): the setup script (`./setup.sh`), which also creates the first admin; ready-made images on a registry; automatic database, migration and Keycloak setup, also on upgrade.
+- **Scope that stays in Bet 3:** a first-run setup page in the browser, scheduled encrypted backups with a tested restore command, an in-app version and update notice, and a "data protection" page for buyers (where data lives, retention) with a per-employee export (DSAR).
 - **Size:** M
 - **Areas:** platform, backend, frontend, security
 - **Acceptance criteria:**
-  1. From a blank VPS to a signed-in admin takes ≤15 minutes, following only the README, verified in CI or by a clean-room test.
+  1. From a blank VPS to a signed-in admin takes ≤15 minutes, following only the README, verified in CI or by a clean-room test. The script and images for this ship with the Python release; Bet 3 keeps it true with the setup page.
   2. A nightly backup is restored to a fresh host by one documented command, and that restore is tested in CI.
   3. HR can export everything held about one employee (a DSAR) in one click.
 
@@ -165,17 +158,18 @@ All shipped in v1.0.0. B4 (two-factor login) was removed by the founder and is n
 ### 4.2 Top recommendation: build Bet 1 next (after the Python move)
 - Leave is the **only daily-use loop** in the product. Today it fails the first five minutes of any trial: there are no balances and no managers.
 - It is where incumbents' reviews show **concrete, cheap-to-beat gaps** (hours vs days, pending visibility, forward accrual).
-- It is the **foundation for Bets 2 and 4**. Frontline staff mostly use HR software to request leave and read notices, and SSO only matters once managers are in the system.
+- It is the **foundation for Bet 4**. SSO only matters once managers are in the system.
 - It fits the codebase: the service and contract layers, and the new API's authorization matrix (a route without a row fails CI), make the new approval permissions safe to add.
 
-Suggested order: Phase 0 (done), then the Python backend move (4.4; founder, 2026-12-23; in progress), then Bet 1, then Bet 2, then Bet 3, then Bet 4, with Bet 5 reviewed in Q2 2027 against transposition status.
+Suggested order: Phase 0 (done), then the Python backend move (4.4; founder, 2026-12-23; in progress), then Bet 1, then Bet 3, then Bet 4, with Bet 5 reviewed in Q2 2027 against transposition status.
 
 ### 4.3 What NOT to build
 - **Payroll and tax filing.** It is country-specific, carries high liability, and Gusto, Deel and local providers own it. Offer a clean payroll export (CSV) instead.
 - **Recruiting / ATS, benefits administration, EOR or global contractor payments.** Each is a separate market, and adding them invites the "burden" buyers fear ([G2](https://learn.g2.com/ai-in-hr-report)).
 - **Hosted multi-tenant SaaS (for now).** It would turn us into a weaker BambooHR and break the self-host story. Revisit once the self-host product has users.
 - **A generic AI chatbot or "AI insights".** Agent adoption is ~4%, privacy is the top barrier, and our buyers chose self-hosting for privacy. The only defensible later use is an optional, locally hosted assistant that answers policy questions from the customer's own leave policies.
-- **Native iOS and Android apps.** A PWA covers the frontline need at a fraction of the cost.
+- **Frontline mode:** kiosk, QR onboarding, PWA (founder, 2026-12-24). Username login without an email and the responsive layouts stay.
+- **Native iOS and Android apps.** The responsive web app already works on a phone, and each app would be another codebase to maintain.
 - **A full performance suite** (360s, OKRs, calibration) before leave works. The current appraisal log is enough for launch.
 - **Engagement surveys, recognition or an intranet.** Crowded, and outside the core.
 
@@ -223,10 +217,10 @@ Based on reading `web/src/app/**` and `web/src/components/**` and looking at `do
 | U5 | **Lists won't scale.** Employees, All leave and Appraisals have no search, sort, pagination or filters beyond the employee status tabs. The internal DB `ID` is the first column. | `app/(app)/employees/page.tsx`, `app/(app)/leave/all/page.tsx`, `app/(app)/appraisals/page.tsx` | Works at 12 seed rows. Breaks at 150 people or 2,000 leave rows. |
 | U6 | **Information architecture follows database tables, not jobs.** The nav mixes destinations with actions ("Add employee" and "Add appraisal" sit beside "Manage …"). The labels "Manage X" are redundant. Quick actions on the dashboard repeat the nav. There are no HR metrics (headcount, who's out today). | `components/shell/nav-config.ts`, `app/(app)/dashboard/page.tsx` (`QuickLinks`) | It looks like an admin panel. Evaluators compare it with BambooHR's "who's out" home page. |
 | U7 | **Done** ([#34](https://github.com/glichin/HR-Management-System/pull/34)). Two date styles on one screen. | | |
-| U8 | **No first-run experience.** A fresh install means a CLI admin, then an empty dashboard. The empty employee list offers CSV import, but there is no setup checklist (company name, departments, holidays, first employees). New credentials are shown once in `CredentialsPanel`, and HR has to hand them over by hand. | `scripts/create-admin.ts`, `components/common/credentials-panel.tsx`, `app/(app)/employees/_components/employee-form.tsx` | The first 10 minutes decide self-hosted adoption (Bet 3). Handing over passwords is a frontline blocker (Bet 2). |
+| U8 | **No first-run experience.** A fresh install means a CLI admin, then an empty dashboard. The empty employee list offers CSV import, but there is no setup checklist (company name, departments, holidays, first employees). New credentials are shown once in `CredentialsPanel`, and HR has to hand them over by hand. | `scripts/create-admin.ts`, `components/common/credentials-panel.tsx`, `app/(app)/employees/_components/employee-form.tsx` | The first 10 minutes decide self-hosted adoption (Bet 3). |
 | U9 | **Done** ([#35](https://github.com/glichin/HR-Management-System/pull/35)). The employee form now has Personal, Job and Login sections. | | |
 | U10 | **Accessibility isn't tested automatically.** The checklist is manual and the Playwright specs (`web/tests/e2e/*.spec.ts`) include no axe scan. Native `<details>` for notices and native date inputs are acceptable, but untested with screen readers. | `web/tests/e2e/` | The quality of the rules has no regression guard. |
-| U11 | **Mobile is responsive, not mobile-designed.** Tables lose columns below `md`/`lg`, and the sidebar becomes a sheet. Only access tokens and the import mapping step use cards instead of tables. Nothing is built for phone-first use (bottom actions, large tap targets beyond ~36px). | `components/shell/app-shell.tsx`, all list pages | Acceptable for HR at a desk. Not acceptable for frontline staff (Bet 2). |
+| U11 | **Mobile is responsive, not mobile-designed.** Tables lose columns below `md`/`lg`, and the sidebar becomes a sheet. Only access tokens and the import mapping step use cards instead of tables. Nothing is built for phone-first use (bottom actions, large tap targets beyond ~36px). | `components/shell/app-shell.tsx`, all list pages | Acceptable: HR works at a desk, and employees can use it on a phone. Phone-first screens are not planned. |
 | U12 | The brand is a generic "HR Management" with a placeholder icon, and there's no product name or customer branding (logo, colour). | `components/shell/brand.tsx` | Self-hosting customers will want their own logo on the login page. |
 
 ### 5.2 Which roadmap items need design first
@@ -236,7 +230,6 @@ Phase 0 is built and no longer listed.
 | Item | Design first? | Why / what design delivers |
 |---|---|---|
 | **Bet 1 Leave engine** | **Done:** [spec](../design/leave.md) | Policy configuration (accrual, carry-over, hours vs days) is the hardest UX in HR software. It needs: employee request flow with live balance and clash preview; manager approval with team calendar; HR policy setup; holiday calendars; and the balance-adjustment and audit view. Also fixes U3 and U4. |
-| **Bet 2 Frontline mode** | **Yes (heavy)** | A new interaction model: PWA on a phone, QR onboarding, kiosk with PIN, notice acknowledgement. It also fixes U8's credential handover and U11. |
 | **Bet 3 Self-host package** | **Yes (medium)** | First-run setup wizard and checklist (U8), branding (U12), data-protection page. |
 | Bet 4 SSO / SCIM | Light | The admin config screen. Mostly security work. |
 | Bet 5 Pay transparency | Yes, later | Report design and the employee request flow. Not before 2027. |
@@ -247,8 +240,8 @@ Phase 0 is built and no longer listed.
 **Yes.** It should be a single, narrowly scoped Product Designer agent next to the lead engineers. It is not a visual-design or branding role.
 
 Why:
-- The top three bets are flow problems: leave policy, frontline phones, first-run. The frontend lead's strength, shown in the code, is components, accessibility and conventions. Asking the same lead to invent the flows mixes "what should this do for the user" with "how do we build it", and the first answer becomes whatever is quickest to build. That is how the current legacy-parity screens came about.
-- Every gap we picked to win on (Section 3) is a usability gap: OrangeHRM's usability complaints, Frappe's implementation burden, BambooHR's time-off friction, deskless staff being locked out. Feature parity won't win them. Better flows will.
+- The next two bets are flow problems: leave policy and first-run. The frontend lead's strength, shown in the code, is components, accessibility and conventions. Asking the same lead to invent the flows mixes "what should this do for the user" with "how do we build it", and the first answer becomes whatever is quickest to build. That is how the current legacy-parity screens came about.
+- Several gaps we picked to win on are usability gaps: OrangeHRM's usability complaints, Frappe's implementation burden, BambooHR's time-off friction. Feature parity won't win them. Better flows will.
 - Engineering is gated on specs anyway. Bet 1 can't start well without decisions on accrual UI and the approval layout.
 
 **Role definition: Product Designer (UX) agent**
@@ -256,19 +249,19 @@ Why:
 | | |
 |---|---|
 | **Owns** | User flows and task analysis per roadmap item; wireframes; the information architecture and nav map; UX copy and microcopy (labels, empty states, errors, emails); the **design-system layer above `components/ui`** (patterns such as list + search + pagination, wizard, approval card, calendar, mobile card list; token additions); accessibility acceptance criteria per feature; UX review of frontend PRs. |
-| **Delivers** | For each item, one spec in the repo at `docs/design/<item>.md` containing the problem, users and jobs; the flows (numbered steps plus edge cases: empty, error, no permission, no email, mobile); **ASCII wireframes in the markdown** for every state, or a static HTML wireframe under `docs/design/wireframes/` when layout matters (calendar, kiosk); copy tables; accessibility criteria; and open questions for the PM. It also delivers a short UX review comment on each UI PR, as **text handed to the director**, since GitHub writes go through leads. And it delivers a one-off UX audit backlog, starting from §5.1. |
+| **Delivers** | For each item, one spec in the repo at `docs/design/<item>.md` containing the problem, users and jobs; the flows (numbered steps plus edge cases: empty, error, no permission, no email, mobile); **ASCII wireframes in the markdown** for every state, or a static HTML wireframe under `docs/design/wireframes/` when layout matters (such as a calendar); copy tables; accessibility criteria; and open questions for the PM. It also delivers a short UX review comment on each UI PR, as **text handed to the director**, since GitHub writes go through leads. And it delivers a one-off UX audit backlog, starting from §5.1. |
 | **Hand-off** | Designer writes the spec, then the PM confirms scope, then the **frontend lead signs off feasibility**, mapping each wireframe to existing components or flagging new primitives. Then engineering builds. Then the designer reviews the preview or screenshots against the spec's states and acceptance criteria, and the frontend lead decides whether to fix now or open a follow-up. The spec is the contract, and changes go back through the designer. |
 | **Must not** | Write or change application code, `components/ui` primitives, `globals.css` tokens, or tests (it proposes tokens, and the frontend lead implements them). Make product scope or priority calls (the PM does). Make security or auth decisions (Security does). Create GitHub issues, PRs or comments directly. Run high-fidelity visual or branding work, or Figma-style pixel specs. Approve a PR (it gives findings, the frontend lead decides). |
 | **Cost guardrails** | One spec per round, short-lived, Opus. The design system documentation stays in the existing `web/src/components/README.md`, not a parallel doc. |
 
 ### 5.4 Order of work
 
-Design is the **first step for Bets 1, 2 and 3 and the IA cleanup**. It runs one item ahead of engineering, so it adds no calendar time.
+Design is the **first step for Bets 1 and 3 and the IA cleanup**. It runs one item ahead of engineering, so it adds no calendar time.
 
 1. **Done:** Phase 0 (4.0), the B2 import wizard spec, and the [Bet 1 leave spec](../design/leave.md), which includes the nav restructure and the employee self-service hub (U2–U6).
 2. **Now:** engineering moves the backend to Python (4.4; founder, 2026-12-23). The designer's next spec is **Bet 3 first-run and setup** (U8, U12).
-3. Engineering builds **Bet 1**, the top recommendation, unchanged. The designer specs **Bet 2 frontline mode** (U11, QR onboarding).
-4. Engineering builds Bet 3, then Bet 2. Add an axe scan to Playwright (U10) alongside Bet 2.
+3. Engineering builds **Bet 1**, the top recommendation, unchanged.
+4. Engineering builds Bet 3. Add an axe scan to Playwright (U10) alongside it.
 5. Bet 4 (light design), then Bet 5 (reviewed in Q2 2027).
 
 ---

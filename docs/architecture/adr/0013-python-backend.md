@@ -13,6 +13,7 @@ Founder decisions:
 - **2026-12-23:** sign-in uses **Keycloak**, not an auth module of our own. The founder wants proven auth instead of our own sign-in code and gave no further reason.
 - **2026-12-24:** the minimum host for the Python and Keycloak release is **8 GB** of memory, up from 4 GB, to make room for Keycloak. v1.0.x keeps its 4 GB minimum.
 - **2026-12-24:** **one release at the end** is accepted. Until then v1.0.x gets only security and bug fixes.
+- **2026-12-24:** the release ships with a **setup script, ready-made images and automatic setup steps** (section 9). They are part of phase 7.
 
 How far the reasons for Python carry today:
 
@@ -31,6 +32,7 @@ How far the reasons for Python carry today:
 | Approach | Area by area on `main`, one release to self-hosters at the end |
 | Schema owner | Prisma until the last phase, then Alembic |
 | Contract | OpenAPI from the Python code, TypeScript client generated from it |
+| Install and upgrade | `./setup.sh`, images from GitHub Container Registry, one-shot Compose jobs for database and Keycloak setup |
 
 ## 1. What moves and what stays
 
@@ -182,7 +184,7 @@ We port **area by area** instead of rewriting in one go: each step is tested aga
 | 4. Leave | Leave and its email notifications | M |
 | 5. Data and audit | CSV import, export, audit log page | M |
 | 6. MCP | MCP server, access tokens, in-app switch | M |
-| 7. Handover | Alembic takes over, Prisma and leftover TypeScript removed, upgrade test, memory test on a real 8 GB host, docs | M |
+| 7. Handover | Alembic takes over, Prisma and leftover TypeScript removed, setup script, published images and release workflow, one-shot jobs, install and upgrade tests, memory test on a real 8 GB host, docs | L |
 
 Sign-in comes first because it carries the most risk and because Python then never has to read Better Auth cookies. From phase 2, TypeScript areas that have not moved check the new session table through the existing auth seam.
 
@@ -220,16 +222,59 @@ Sign-in comes first because it carries the most risk and because Python then nev
 |---|---|
 | **Memory** | The largest cost. Keycloak's docs give a [base of 1,250 MB](https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing) and recommend a [2 GB container limit](https://www.keycloak.org/server/containers#_specifying_different_memory_settings) for small production setups. On the 4 GB host documented for v1.0.x that would leave little for Postgres, `web`, `api` and builds. **The minimum host for this release is 8 GB** (founder decision, 2026-12-24). [Measured in phase 0](../../platform/keycloak-proofs.md#2-memory-and-startup): container peaks add up to 1.1 GB (Keycloak 621 MiB) at about 25 sign-ins per second on two cores. That was local Docker with a stand-in API, without the operating system, host builds, large data sets or backups. **It must be repeated on a real 8 GB host before the release.** |
 | **Clustering** | By default even a single Keycloak starts clustering and opens port 7800. The proofs turned that off with `KC_CACHE=local`, which Keycloak [intends for development and testing only](https://www.keycloak.org/server/caching). Phase 1 confirms it for a single node or keeps the default, with 7800 on the internal network only. |
-| **Startup** | One more service to wait for on first start and upgrade. We ship a [pre-built, optimised image](https://www.keycloak.org/server/containers) with our theme. |
+| **Startup** | One more service to wait for on first start and upgrade. We publish a [pre-built, optimised image](https://www.keycloak.org/server/containers) with our theme. |
 | **Database** | A separate `keycloak` database and role on the same server, created by `db-init`. [Postgres 16 is supported](https://www.keycloak.org/server/db#_supported_databases). A separate database keeps each role out of the other's tables. |
-| **Backups** | **Passwords now live in the `keycloak` database.** A backup of `hr_web` alone no longer restores sign-in. Both are dumped together and restored together. Reconciliation reports small gaps between them. |
-| **Settings** | Three new secrets: Keycloak's database password, the API's client secret and the `setup` secret. `BETTER_AUTH_URL` keeps its name. `BETTER_AUTH_SECRET` is no longer used. |
-| **Own reverse proxy** | Operators who do not use our Caddy must add the `/auth` route and a rate limit themselves. Their proxy must overwrite the `X-Forwarded-*` headers, and `KC_PROXY_TRUSTED_ADDRESSES` must name the address Keycloak sees it from. |
-| **First admin** | Still `create-admin`, from a new image. The operator never needs a Keycloak admin login. The `setup` job starts with Keycloak's [temporary bootstrap account](https://www.keycloak.org/server/bootstrap-admin-recovery), replaces it with its own limited one and removes it. |
+| **Backups** | **Passwords now live in the `keycloak` database.** A backup of `hr_web` alone no longer restores sign-in. Both are dumped together and restored together, with a copy of `.env` kept in a safe place. Reconciliation reports small gaps between them. |
+| **Settings** | Three new secrets: Keycloak's database password, the API's client secret and the `setup` secret. `BETTER_AUTH_URL` keeps its name. `BETTER_AUTH_SECRET` is no longer used but stays in `.env`, because a rollback needs it. |
+| **Own reverse proxy** | Operators who do not use our Caddy must add the `/auth` route and a rate limit themselves. Their proxy must overwrite the `X-Forwarded-*` headers, and `KC_PROXY_TRUSTED_ADDRESSES` must name the address Keycloak sees it from. `./setup.sh --own-proxy` leaves Caddy out, sets `BETTER_AUTH_URL` to the public address and prints what the proxy must do. `web` and Keycloak are then published on `127.0.0.1` only. |
+| **First admin** | Still `create-admin`, from a new image and run by `setup.sh`. The operator never needs a Keycloak admin login. The `setup` job starts with Keycloak's [temporary bootstrap account](https://www.keycloak.org/server/bootstrap-admin-recovery), replaces it with its own limited one and removes it. |
 | **Security patches** | Fixes go into the [current minor version](https://www.keycloak.org/security) or the next one, so we cannot stay on an old version. In 2026 Keycloak published [18 advisories on GitHub](https://github.com/keycloak/keycloak/security/advisories), one of them critical. Not all affect us, but we must watch them and ship our own release when one does. |
 | **Keycloak upgrades** | The database is upgraded on start and [cannot be rolled back](https://www.keycloak.org/docs/latest/upgrading/index.html#_prep_migration), only restored from a backup. |
 
-**Bet 3 (easy self-hosting) gets harder.** There is a second server product to run, patch and back up, and a bigger machine to pay for. Pre-built images, one backup command for both databases and automatic setup become requirements, not extras.
+**Bet 3 (easy self-hosting) gets harder.** There is a second server product to run, patch and back up, and a bigger machine to pay for. Ready-made images and automatic setup are therefore requirements, and phase 7 ships them. The phase 7 docs give tested commands to dump and restore both databases by hand. Scheduled, encrypted backups stay in Bet 3.
+
+### Setup script
+
+`./setup.sh` in the repository root is the entry point for a new install on a Linux server. It holds no database, migration or Keycloak logic. Every step checks what is already done, so it can be rerun, or resumed after it stopped halfway.
+
+1. **Check** Docker, the Compose version and memory. An "8 GB" server reports slightly less, so the limit is 7 GiB of total memory. If a check fails, it stops before changing anything.
+2. **Ask** for the domain and admin username, or take them as options. Without a terminal it never waits for input: a missing option is an error.
+3. **Write `.env`** with mode 600, through a temporary file and a rename, so a stopped run leaves no half-written file. It adds missing settings and random, URL-safe secrets and **never changes an existing value**. It also sets `COMPOSE_FILE`, so a plain `docker compose` command [includes `compose.prod.yml`](https://docs.docker.com/compose/how-tos/environment-variables/envvars/). On a new install it refuses the placeholder secrets from `.env.example`.
+4. **Start** with `docker compose up -d` and wait for healthy, with a time limit. On failure it names the service and the command that shows its log.
+5. **Create the first admin** if there is none, and show the temporary password once. The password goes to `create-admin` on standard input, never as an argument. Without a terminal it goes to a new file readable only by the owner, because CI keeps output as a log. If a run stopped before showing it, the next run offers a new one, as long as that admin has never signed in.
+
+### Lost or changed secrets
+
+Database passwords and Keycloak's client secrets also live in the database volume, so editing `.env` later is not always enough. If the volume exists but `DB_PASS` is missing from `.env`, the script stops and explains instead of generating a new one.
+
+| Secret | If lost or changed after the first start |
+|---|---|
+| `DB_PASS` (superuser) | Read [only when the volume is empty](https://hub.docker.com/_/postgres). A new value must also be set with `ALTER ROLE` inside the `db` container. |
+| App and Keycloak database passwords | Put a new value in `.env` and run `docker compose up -d`. `db-init` sets role passwords on every run. |
+| API client secret | The same. The `setup` job sets it on every run. |
+| `setup` secret | The `setup` job fails and names this step: stop Keycloak, create a temporary account with its [recovery command](https://www.keycloak.org/server/bootstrap-admin-recovery) and let the job set a new one. |
+
+The deployment docs carry these steps, and phase 7 tests each one once.
+
+### Ready-made images
+
+- **Registry:** GitHub Container Registry, `ghcr.io/glichin/hr-*`, for `web`, `api`, Keycloak with our theme, and Caddy with the rate-limit plugin. The jobs reuse these images or the official Postgres one. Public packages are [free](https://docs.github.com/en/billing/concepts/product-billing/github-packages), and public images can be [pulled without an account](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). GitHub calls image storage and bandwidth "currently free" and promises a month's notice of a change.
+- **Platforms:** `linux/amd64` and `linux/arm64`, each built on its own runner. [ARM runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) are free for public repositories, and emulation is [much slower](https://docs.docker.com/build/ci/github-actions/multi-platform/).
+- **Provenance:** the workflow attaches a [signed attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) of the source commit and workflow, checked with `gh attestation verify`. It [does not prove](https://docs.github.com/en/actions/concepts/security/artifact-attestations) that an image is free of vulnerabilities. No separate signing key is needed. Checking is optional for operators.
+- **Versions:** the Compose files at a release tag name that exact version, never `latest`, and pin the Postgres version too. The workflow refuses to overwrite a published version. The release notes list the digests. A release is published only after its images are public and the install tests pass.
+- **Building from source** uses an extra file, `compose.build.yml`. The main file has no `build`, because Compose would otherwise [build when a pull fails](https://docs.docker.com/reference/compose-file/build/), which is slow and memory-hungry on a small server.
+
+### Automatic setup steps
+
+```
+db (healthy) → db-init → migrate → keycloak (healthy) → setup → api (healthy) → web → caddy
+```
+
+- `db-init`, `migrate` and `setup` are one-shot services, safe to repeat. The others wait for them with [`service_completed_successfully`](https://docs.docker.com/compose/how-tos/startup-order/), so a plain `docker compose up -d` covers installs and upgrades.
+- If a job fails, the new `api` and `web` do not start and the command fails. The operator fixes the cause and runs it again.
+- **All pending migrations run in one transaction**, so a failure leaves the old schema and not half of the new one. A migration that cannot run in a transaction needs its own release step.
+- `migrate` runs before Keycloak starts, because Keycloak's own database upgrade cannot be undone.
+- Docker does not check this order when it restarts containers after a reboot. **The API therefore checks the schema version itself** and does not start on one older than it needs.
 
 **Bet 4 (SSO and SCIM) gets easier in part:**
 
@@ -238,9 +283,21 @@ Sign-in comes first because it carries the most risk and because Python then nev
 
 ## 10. Upgrade and rollback for v1.0.x
 
-**Upgrade:** check that the host has at least 8 GB of memory, back up the database, add the new secrets to `.env`, check out the new tag and run the usual `docker compose … up -d --build`. The jobs create the Keycloak database, add the new columns and import the users. Everyone signs in once more. MCP access tokens keep working.
+**Upgrade:**
 
-**Rollback:** check out v1.0.1 and start it again. It works because the schema change only adds, and CI tests it. Three limits:
+1. Check that the host has at least 8 GB of memory.
+2. Stop the app with `docker compose stop web`, so no password changes after the import.
+3. **Back up the database and `.env`.** Migrations start on their own in step 5, so this is the last chance.
+4. Check out the new tag in the same directory. Another directory name gives Compose another, empty volume.
+5. Run `./setup.sh`. **It adds the new secrets to the existing `.env`** and keeps the old values. It asks whether a backup exists (`--backup-done` without a terminal), and it skips the admin step because one exists.
+
+The jobs then create the Keycloak database, add the new columns and import the users. Everyone signs in once more. MCP access tokens keep working.
+
+Operators who prefer not to use the script add the secrets by hand and run `docker compose up -d`. If a secret is missing, Compose stops with its name before changing anything. **The plain command cannot ask about a backup**, so the release notes and upgrade docs put that step first. Later upgrades are: back up, check out the tag, then the script or the plain command.
+
+With their own proxy, operators add the `/auth` route and rate limit before step 5 and use `--own-proxy`. Without that option the script keeps the Compose files the running install uses, and asks if it cannot tell.
+
+**Rollback:** check out the v1.0.x tag that ran before and start it again with `--build --remove-orphans`, which also removes the new containers. It works because the schema change only adds, and CI tests it. Three limits:
 
 - Passwords changed after the upgrade go back to the old ones.
 - Logins created after the upgrade do not work until HR resets them.
@@ -250,7 +307,7 @@ The old password hashes stay in `hr_web` for this. The following release deletes
 
 ## 11. Costs, risks and definition of done
 
-**Costs.** Two L, five M and one S, larger than any item on the roadmap. Users get no new feature from it, and Bet 1 waits. Afterwards we maintain two languages and run two more containers.
+**Costs.** Three L, four M and one S, larger than any item on the roadmap. Users get no new feature from it, and Bet 1 waits. Afterwards we maintain two languages and run two more containers.
 
 | Risk | Mitigation |
 |---|---|
@@ -260,6 +317,9 @@ The old password hashes stay in `hr_web` for this. The following release deletes
 | Keycloak vulnerability | Admin API and unused flows closed, version pinned, advisories watched, release on short notice |
 | Keycloak is down | Signed-in users and termination keep working. New sign-ins, password changes and resets wait. |
 | Small behaviour changes slip in | Unchanged Playwright assertions, ported tests, export files compared with v1.0.1 |
+| An automatic migration damages data and there is no backup | Backup step first in the docs, question in the script, one transaction per upgrade, upgrade test in CI |
+| `.env` is lost while the volume stays | The script refuses to guess, recovery steps in the docs, `.env` is part of the backup |
+| A published image is tampered with, or the registry is down | Attestations, versions never overwritten, digests in the release notes, building from source stays possible |
 | The port stalls halfway | `main` stays releasable after each phase, no new features until done |
 
 **Definition of done.** Bet 1 engineering starts when all hold:
@@ -276,6 +336,13 @@ The old password hashes stay in `hr_web` for this. The following release deletes
 10. CSV and JSON exports match v1.0.1, apart from export timestamps.
 11. CI fails when the OpenAPI file or generated client is out of date.
 12. Deployment, backup, upgrade, MCP and README docs are updated, and the affected ADRs are marked.
+13. CI runs these with the real script and full Compose stack, on both platforms before a release:
+    - **Clean install:** the script runs without a terminal, `.env` has mode 600, the admin signs in and must change the password, and the password appears in no output or container log.
+    - **Second run:** `.env` is byte for byte the same, no long-running container is recreated, and users and realm settings are unchanged. A run stopped after each step can be resumed.
+    - **Upgrade:** the latest v1.0.x runs with data, then the script upgrades it. Old `.env` values are unchanged, the new secrets are there, and an existing password works.
+    - **Failed job:** with a migration made to fail, the new API does not start and the schema is unchanged. After the fix, `docker compose up -d` finishes.
+
+CI uses `localhost` with Caddy's [own certificates](https://caddyserver.com/docs/automatic-https). A real domain with Let's Encrypt is tested by hand, together with the 8 GB host.
 
 ## 12. Consequences for other ADRs
 
