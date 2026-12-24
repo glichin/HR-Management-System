@@ -179,8 +179,8 @@ def test_an_attempt_expires(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     callback = keycloak.authorize(start(browser), add_login())
-    later = time.time() + 31 * 60
-    monkeypatch.setattr("cryptography.fernet.time.time", lambda: later)
+    # Without the browser's help: the cookie is still sent, but too old for us.
+    monkeypatch.setattr("hr_api.sign_in.flow.ATTEMPT_SECONDS", -1)
     assert browser.get(callback).headers["location"] == FAILED
 
 
