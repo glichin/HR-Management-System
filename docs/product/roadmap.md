@@ -122,11 +122,12 @@ Bet 2 (frontline mode) was removed by the founder on 2026-12-24 (see 4.3).
 - **Problem:** Self-hosted HR tools are hard to install, upgrade and back up. SaaS tools lock in data and charge per seat.
 - **Target user:** a technical founder or IT generalist at an EU or data-sensitive SMB.
 - **Evidence:** OrangeHRM needs LAMP setup and gets support complaints ([FitSmallBusiness](https://fitsmallbusiness.com/orangehrm-review/)). Frappe HR takes months to implement ([Medevel](https://medevel.com/frappe-hr/)). Exit and export fees are a named SaaS cost ([Lattice](https://lattice.com/articles/hr-software-pricing)). Sovereignty pressure: [Orrick](https://www.orrick.com/en/Insights/2026/01/Data-Localization-and-the-Sovereign-Cloud-EU-Cloud-Regulations-Explained).
-- **Scope:** a single install script or prebuilt images on a registry, scheduled encrypted backups with a tested restore command, a first-run setup wizard in the browser (replacing the admin CLI), an in-app version and update notice, and a "data protection" page for buyers (where data lives, retention, a per-employee DSAR export).
+- **Ships earlier, with the Python release** ([ADR-0013](../architecture/adr/0013-python-backend.md), phase 7; founder, 2026-12-24): the setup script (`./setup.sh`), which also creates the first admin; ready-made images on a registry; automatic database, migration and Keycloak setup, also on upgrade.
+- **Scope that stays in Bet 3:** a first-run setup page in the browser, scheduled encrypted backups with a tested restore command, an in-app version and update notice, and a "data protection" page for buyers (where data lives, retention) with a per-employee export (DSAR).
 - **Size:** M
 - **Areas:** platform, backend, frontend, security
 - **Acceptance criteria:**
-  1. From a blank VPS to a signed-in admin takes ≤15 minutes, following only the README, verified in CI or by a clean-room test.
+  1. From a blank VPS to a signed-in admin takes ≤15 minutes, following only the README, verified in CI or by a clean-room test. The script and images for this ship with the Python release; Bet 3 keeps it true with the setup page.
   2. A nightly backup is restored to a fresh host by one documented command, and that restore is tested in CI.
   3. HR can export everything held about one employee (a DSAR) in one click.
 
