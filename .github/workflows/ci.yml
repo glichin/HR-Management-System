@@ -250,7 +250,7 @@ jobs:
         working-directory: api
       - name: Keycloak log
         if: failure()
-        run: docker logs --tail 200 hr-api-test-keycloak
+        run: sh api/tests/keycloak/run.sh logs --tail 200 keycloak
 
   api-docker:
     name: api / docker build

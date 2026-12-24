@@ -26,6 +26,8 @@ uv run uvicorn hr_api.main:app --factory --reload    # http://localhost:8000/doc
 
 `python -m hr_api.main` runs it as the Docker image does, with JSON logs.
 
+Both also run the worker described under "Accounts".
+
 Until all Keycloak settings are present, nobody can sign in and every route except
 `/api/health` answers `UNAUTHENTICATED`.
 
@@ -72,10 +74,45 @@ Until all Keycloak settings are present, nobody can sign in and every route exce
   tokens are unreadable and sign-out takes that same path.
 - **`users.must_change_password`** is not checked here. See `hr_api/auth.py`.
 
+## Employees and accounts
+
+`/api/employees`, in `hr_api/employees/`: list, options, form options, own profile,
+read, create, update, terminate, create login and reset password. Rules, messages and
+audit entries are those of `web/src/server/services/employee.ts`.
+
+Logins live in both databases (ADR-0013 section 6, `hr_api/identity/`). Every change
+is first committed here, with its audit entry and a row in `identity_jobs`, and then
+made in Keycloak. Ours decides who may sign in, so a termination counts at once even
+if Keycloak is down.
+
+- **`loginState`** is `ACTIVE`, or `PENDING` until Keycloak has the new password.
+  Nobody can sign in with a `PENDING` login, nor with an old session.
+- **`credentials: null`** in the answer of a create or reset means: saved, but
+  Keycloak could not set the password. HR resets the password later.
+- **Temporary passwords** are in that one answer (`Cache-Control: no-store`) and are
+  never stored or logged. Keycloak asks for a new one at the first sign-in.
+- **The worker**, a thread in each API process, repeats unfinished jobs (after 5
+  seconds, then up to 5 minutes apart), and polls Keycloak for changed passwords every 5
+  seconds: it writes the audit entry and ends the user's other sessions.
+- **Reconciliation**, at startup and daily, disables users in Keycloak that are
+  disabled or terminated here. Other differences are only logged, by id.
+
+## Commands
+
+They need the same settings as the API. In the image: `python -m hr_api.<name>`.
+
+| Command | |
+| --- | --- |
+| `create_admin --username NAME` | Creates the first HR admin and shows a temporary password once. `--password-stdin` reads one instead. Also `--first-name`, `--last-name`, `--email`, or `CREATE_ADMIN_USERNAME` etc. If Keycloak fails halfway, run it again |
+| `import_users` | Creates the logins of v1.0.x in Keycloak with their password hashes. For every deploy: after the migrations and `keycloak-setup`, before the API. It never changes a password that Keycloak already has |
+| `dev_logins` | Development only, after seeding or resetting the database: recreates the seeded logins in Keycloak with their seeded passwords. Refuses unless `BETTER_AUTH_URL` is on localhost |
+
 ## Test
 
 The tests need a database with the Prisma migrations, named `*_test` or `*_it`.
-Each test is rolled back.
+Most tests are rolled back. Those that need several connections commit to a copy
+named `<database>_commits_<version>`, which is made once per schema version and kept.
+They are skipped if the database role may not create databases:
 
 ```bash
 export DATABASE_URL=postgresql://hr_web_app:changeme_web@localhost:5432/hr_web_test
@@ -85,10 +122,12 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
 Tests sign in with `HeaderSessionProvider` in `tests/support.py`. The sign-in itself
-is tested against `tests/fake_keycloak.py`, and against a real Keycloak with:
+is tested against `tests/fake_keycloak.py`, accounts against
+`tests/fake_keycloak_admin.py`, and both against a real Keycloak, set up by the job in
+`docker/keycloak/setup`:
 
 ```bash
-sh tests/keycloak/run.sh    # port 8080. The tests use port 8000.
+sh tests/keycloak/run.sh    # KEYCLOAK_PORT (8080) and E2E_API_PORT (8000) change the ports
 KEYCLOAK_E2E=1 uv run pytest tests/test_keycloak_e2e.py
 ```
 
