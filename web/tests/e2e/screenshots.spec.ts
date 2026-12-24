@@ -31,6 +31,13 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(app.page.getByRole("alert").first()).toBeVisible();
         await shoot("login-error");
         await app.login.goto();
+        // The app's typeface, from the theme and not from another site.
+        expect(
+          await app.page.evaluate(async () => {
+            const fonts = await document.fonts.load("1rem Geist");
+            return fonts.map((font) => font.status);
+          }),
+        ).toEqual(["loaded"]);
         await shoot("login");
         await app.login.signIn(users.jane.username, "wrong-password");
         await app.login.expectError("Invalid username or password.");

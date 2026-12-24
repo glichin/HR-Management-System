@@ -61,6 +61,9 @@ Until all Keycloak settings are present, nobody can sign in and every route exce
 - **Failures** of a sign-in redirect to `/login?error=failed`, `not_allowed` or
   `unavailable`. The login page must not start a new sign-in by itself when
   `error` is set, or it loops.
+- **Before the browser is sent to Keycloak**, the API asks Keycloak's internal
+  address (1.5 seconds at most to connect or answer, the result counts for 3 seconds).
+  Without an answer, sign-in and change password lead to `unavailable`.
 - **Session:** the cookie `__Host-hr_session` holds a random token, `app_sessions`
   its SHA-256. It ends after 7 days, however much it is used. Each sign-in removes
   expired rows.

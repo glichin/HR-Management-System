@@ -1,7 +1,6 @@
 """Keycloak as OpenID provider: authorization code flow, ID and logout tokens, sign-out.
 
-The addresses are built from the settings, not discovered, so starting a
-sign-in needs no call to Keycloak.
+The addresses are built from the settings, not discovered.
 """
 
 import logging
@@ -28,6 +27,9 @@ BACKCHANNEL_LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 _ALGORITHMS = ["RS256"]
 _CLOCK_SKEW_SECONDS = 30
 _TIMEOUT_SECONDS = 5
+# Before the browser is sent to Keycloak. The answer is kept for a moment.
+_CHECK_TIMEOUT_SECONDS = 1.5
+_CHECK_MAX_AGE_SECONDS = 3
 _KEYS_MAX_AGE_SECONDS = 3600
 # A token with an unknown key id refreshes the keys, at most this often.
 _KEYS_MIN_AGE_SECONDS = 60
@@ -55,6 +57,7 @@ class KeycloakClient:
         public = f"{config.public_url}/realms/{REALM}"
         internal = f"{config.internal_url}/realms/{REALM}/protocol/openid-connect"
         self.issuer = public
+        self._realm_url = f"{config.internal_url}/realms/{REALM}"
         self._authorize_url = f"{public}/protocol/openid-connect/auth"
         self._token_url = f"{internal}/token"
         self._keys_url = f"{internal}/certs"
@@ -66,6 +69,9 @@ class KeycloakClient:
         self._keys: KeySet | None = None
         self._keys_fetched_at = 0.0
         self._keys_lock = Lock()
+        self._available = False
+        self._checked_at: float | None = None
+        self._check_lock = Lock()
 
     def _client(self) -> OAuth2Client:
         return OAuth2Client(
@@ -79,6 +85,27 @@ class KeycloakClient:
             # No proxy from the environment: Keycloak is on the internal network.
             trust_env=False,
         )
+
+    def is_available(self) -> bool:
+        """Whether Keycloak answers. If not, its pages would not open either."""
+        # Others wait for the check that is running and use its answer.
+        with self._check_lock:
+            now = time.monotonic()
+            if self._checked_at is None or now - self._checked_at > _CHECK_MAX_AGE_SECONDS:
+                self._available = self._check()
+                self._checked_at = time.monotonic()
+            return self._available
+
+    def _check(self) -> bool:
+        try:
+            with httpx2.Client(
+                timeout=_CHECK_TIMEOUT_SECONDS, transport=self._transport, trust_env=False
+            ) as client:
+                client.get(self._realm_url).raise_for_status()
+        except httpx2.HTTPError as exc:
+            logger.error("Keycloak is unavailable: %s", type(exc).__name__)
+            return False
+        return True
 
     def authorization_url(
         self, *, state: str, nonce: str, code_verifier: str, extra: dict[str, str]

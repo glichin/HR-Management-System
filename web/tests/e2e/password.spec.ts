@@ -41,11 +41,25 @@ test.describe("Change password", () => {
   }) => {
     const next = "Chad-new-pass-2026";
     const chad = await as(users.chad);
+    const elsewhere = await as(users.chad);
     await chad.page.goto("/profile");
     await chad.shell.chooseFromUserMenu("Change password");
     await chad.password.confirmCurrent(users.chad.password);
     await chad.password.expectOnPage();
     await chad.password.change(next);
+    await expect(chad.page).toHaveURL("/profile");
+
+    // The other device is signed out, in Keycloak too: it asks for the password.
+    await expect
+      .poll(
+        async () =>
+          (await elsewhere.page.context().request.get("/api/auth/me")).status(),
+        { timeout: 20_000 },
+      )
+      .toBe(401);
+    await elsewhere.page.goto("/dashboard");
+    await elsewhere.login.expectOnPage();
+    await chad.page.reload();
     await expect(chad.page).toHaveURL("/profile");
 
     const probe = (await as()).page.context();

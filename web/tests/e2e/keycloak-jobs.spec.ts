@@ -23,6 +23,7 @@ test("Keycloak is down: changes are kept, sign-in waits, a reset finishes the lo
   const first = `Olga${Date.now().toString(36)}`;
   const name = `${first} Outage`;
   const raj = await as(users.raj);
+  const visitor = await as();
 
   await hr.page.goto("/dashboard");
 
@@ -55,9 +56,32 @@ test("Keycloak is down: changes are kept, sign-in waits, a reset finishes the lo
     await expectToast(hr.page, `${fullName(users.raj)} was terminated.`);
     const me = await raj.page.context().request.get("/api/auth/me");
     expect(me.status()).toBe(401);
+
+    // Its pages would not open, so the app says so.
+    await visitor.page.goto("/dashboard");
+    await expect(visitor.page).toHaveURL("/login?error=unavailable");
+    await expect(
+      visitor.page.getByText("Sign-in is not available right now"),
+    ).toBeVisible();
+    await hr.page.goto("/dashboard");
+    await hr.shell.chooseFromUserMenu("Change password");
+    await expect(hr.page).toHaveURL("/login?error=unavailable");
+    await expect(
+      hr.page.getByText("Your password can't be changed right now"),
+    ).toBeVisible();
   } finally {
     startKeycloak();
   }
+
+  // "Try again" works once Keycloak is back.
+  await expect(async () => {
+    await visitor.page.getByRole("link", { name: "Try again" }).click();
+    await visitor.login.expectOnPage();
+  }).toPass({ timeout: 30_000 });
+  await hr.page.getByRole("link", { name: "Try again" }).click();
+  await hr.password.confirmCurrent(users.admin.password);
+  await hr.password.expectOnPage();
+  await hr.page.goto("/dashboard");
 
   const probe = (await as()).page.context();
   const { username, password } = users.raj;

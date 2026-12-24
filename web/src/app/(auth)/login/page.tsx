@@ -1,10 +1,16 @@
 import { CircleAlertIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getSession } from "@/auth";
-import { DASHBOARD_PATH, safeCallbackPath, signInUrl } from "@/auth/paths";
+import {
+  changePasswordUrl,
+  DASHBOARD_PATH,
+  safeCallbackPath,
+  signInUrl,
+} from "@/auth/paths";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -39,6 +45,12 @@ const FAILURES = {
   },
 } as const;
 
+/** For a signed-in user, whom only "Change password" brings here. */
+const PASSWORD_UNAVAILABLE = {
+  ...FAILURES.unavailable,
+  title: "Your password can't be changed right now",
+};
+
 function failure(error: string) {
   return Object.hasOwn(FAILURES, error)
     ? FAILURES[error as keyof typeof FAILURES]
@@ -50,11 +62,18 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const returnTo = safeCallbackPath(
     typeof callbackUrl === "string" ? callbackUrl : null,
   );
-  if (await getSession()) redirect(returnTo ?? DASHBOARD_PATH);
+  const signedIn = (await getSession()) !== null;
+  if (signedIn && error !== "unavailable") {
+    redirect(returnTo ?? DASHBOARD_PATH);
+  }
 
-  const url = signInUrl(returnTo);
+  const url = signedIn ? changePasswordUrl() : signInUrl(returnTo);
   // Never start again by itself after a failure: that could loop.
-  const failed = typeof error === "string" ? failure(error) : null;
+  const failed = signedIn
+    ? PASSWORD_UNAVAILABLE
+    : typeof error === "string"
+      ? failure(error)
+      : null;
   if (!failed && (await headers()).get("sec-fetch-dest") === "document") {
     redirect(url);
   }
@@ -63,7 +82,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <Card>
       <CardHeader>
         <CardTitle className="text-xl">
-          <h1>Sign in</h1>
+          <h1>{signedIn ? "Change password" : "Sign in"}</h1>
         </CardTitle>
         {!failed && (
           <CardDescription>Opening the sign-in page…</CardDescription>
@@ -86,6 +105,17 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         >
           {failed ? failed.retry : "Sign in"}
         </a>
+        {signedIn && (
+          <Link
+            href={DASHBOARD_PATH}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "lg" }),
+              "h-10 w-full",
+            )}
+          >
+            Back to the dashboard
+          </Link>
+        )}
       </CardContent>
     </Card>
   );

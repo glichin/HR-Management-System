@@ -32,11 +32,14 @@ def sign(claims: dict[str, Any], key: RSAKey) -> str:
 class FakeKeycloak:
     key: RSAKey = field(default_factory=lambda: new_key("one"))
     down: bool = False
+    # Answers, but not yet with the realm.
+    starting: bool = False
     # Merged into the next ID tokens; None removes a claim.
     claims: dict[str, Any] = field(default_factory=dict)
     signing_key: RSAKey | None = None
     ended_sessions: list[str] = field(default_factory=list)
     keys_served: int = 0
+    checks: int = 0
     _codes: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def authorize(self, location: str, user_id: str) -> str:
@@ -72,6 +75,9 @@ class FakeKeycloak:
             raise httpx2.ConnectError("refused")
         prefix = "/auth/realms/hr/protocol/openid-connect/"
         assert request.url.host == "keycloak.test"
+        if request.url.path == "/auth/realms/hr":
+            self.checks += 1
+            return httpx2.Response(503 if self.starting else 200)
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         match request.url.path.removeprefix(prefix):
             case "certs":

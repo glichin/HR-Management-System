@@ -56,6 +56,11 @@ export class ChangePasswordPage {
     await expect(this.page).toHaveURL(KEYCLOAK_PAGE);
     await expectHeading(this.page, "Choose a new password");
     await expect(this.next()).toBeVisible();
+    // The API ends the other sessions, so Keycloak's checkbox is hidden.
+    await expect(
+      this.page.getByText("You will be signed out on your other devices."),
+    ).toBeVisible();
+    await expect(this.page.getByRole("checkbox")).toHaveCount(0);
   }
 
   async change(next: string, confirm = next) {
