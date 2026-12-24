@@ -64,6 +64,8 @@ browser → Caddy ─┬─ /auth/realms/hr/*, /auth/resources/* → keycloak �
 
 - `api` publishes no port. Pages and server actions call it over the Docker network and pass on the session cookie. The API checks session, role and ownership itself and never trusts `web`.
 - The browser reaches the API only through an allowlist in `proxy.ts` for `/api/auth/*`, `/api/data/*` and `/api/mcp`. The API does its own Origin check on cookie-authenticated writes.
+- Long imports need Next.js's `experimental.proxyTimeout` just above 120 s, fixed at build time. Uploads through the rewrite are cut at 10 MB. Imports stop at 5 MB today.
+- Keycloak runs with `KC_PROXY_HEADERS=xforwarded`. [`KC_PROXY_TRUSTED_ADDRESSES`](https://www.keycloak.org/server/reverseproxy#_trusted_proxies) names Caddy's address, fixed in Compose, because by default Keycloak accepts these headers from anyone.
 - The API runs as one process, like the app today, because MCP rate limits and the job worker (section 6) live in it.
 - The service rules of ADR-0003 carry over: actor first, role and ownership checked in the service, one transaction per service function.
 
@@ -89,7 +91,7 @@ We use synchronous sessions with [psycopg 3](https://pypi.org/project/psycopg/),
 
 ### Sign-in and sessions
 
-1. `/login` sends the browser to `/api/auth/login`. The API starts the authorization code flow as a confidential client. Keycloak is set to [require PKCE with S256](https://www.keycloak.org/docs/latest/server_admin/index.html#capability-config). Direct password grants are off.
+1. `/login` sends the browser to `/api/auth/login`. The API starts the authorization code flow as a confidential client. Keycloak is set to [require PKCE with S256](https://www.keycloak.org/docs/latest/server_admin/index.html#capability-config). Direct password grants are off, also in Keycloak's built-in clients.
 2. On the callback the API exchanges the code over the internal network and validates the ID token: signature, issuer, audience, expiry and nonce.
 3. It finds our user by the Keycloak user id. In one transaction it checks that the login is active and the employee is not terminated, then creates an app session.
 4. The browser gets one random, opaque cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). We store its SHA-256. Access and refresh tokens are discarded because nothing needs them. The ID token stays on the server and is used only for [sign-out](https://www.keycloak.org/docs/latest/server_admin/index.html#rp-initiated-logout).
@@ -110,24 +112,31 @@ Every later request reads session, login, role and employee status from our data
 
 - **Realm as code.** Keycloak's own startup import [skips a realm that already exists](https://www.keycloak.org/server/importExport), so it cannot deliver later changes. Our one-shot `setup` job applies the committed realm settings through the admin API on every deploy.
 - **Address:** `https://$APP_DOMAIN/auth`, so there is no extra DNS name or certificate. The price is that Keycloak and the app share a browser origin, so a script injection in one could reach the other. A separate subdomain would avoid that and stays possible.
+- **Internal and public address:** `KC_HOSTNAME` is the full public URL and [`KC_HOSTNAME_BACKCHANNEL_DYNAMIC`](https://www.keycloak.org/server/hostname) is `true`, so the API can use the internal one. Authlib is given the public issuer.
+- **Built-in clients:** every new realm has a public `admin-cli` client that allows password grants on the public token endpoint. The `setup` job disables `admin-cli`, `account`, `account-console` and `security-admin-console` in our realm.
 - **Caddy** forwards only the two paths in section 2, following Keycloak's [exposed path advice](https://www.keycloak.org/server/reverseproxy#_exposed_path_recommendations). The admin API and the `master` realm are not public. Operators use `kcadm.sh` inside the container for emergencies.
 - **Theme:** our own login theme with [CSS, logo and messages](https://www.keycloak.org/ui-customization/themes). We do not replace HTML templates, because those may need rework on each upgrade.
-- **API's rights in Keycloak:** a service account limited to our realm, with `manage-users` and `view-events` only. The `setup` job has a separate one.
+- **API's rights in Keycloak:** a service account limited to our realm, with `manage-users` and `view-events` only. The `setup` job has a separate one. Both also need the [`kc-admin-api` client scope](https://www.keycloak.org/docs/latest/server_admin/index.html#_admin_api_audience). The [deprecated](https://www.keycloak.org/docs/latest/upgrading/index.html#full-scope-allowed-switch-on-clients-is-deprecated) "Full scope allowed" is off, with the roles mapped to the client.
 
 ### What gets weaker
 
-Today sign-in is also limited per IP address. [Keycloak has no request rate limiting](https://www.keycloak.org/docs/latest/server_admin/index.html#_threat_request_data_storage) and locks by username only, which leaves trying one password against many usernames open. We add a per-IP limit on `/auth` in Caddy. That needs a Caddy image with a [plugin](https://github.com/mholt/caddy-ratelimit), which has no releases, so we pin a commit. Lockout settings follow today's username rule: it starts at 20 failures and waits at most 15 minutes. As today, someone can deliberately lock another user out for that long.
+Today sign-in is also limited per IP address. [Keycloak has no request rate limiting](https://www.keycloak.org/docs/latest/server_admin/index.html#_threat_request_data_storage) and locks by username only, which leaves trying one password against many usernames open. We add a per-IP limit in Caddy on the login form and the token endpoint. That needs a Caddy image with a [plugin](https://github.com/mholt/caddy-ratelimit), which has no releases, so we pin a commit.
+
+The limit counts all attempts, not only failures, and an office behind one public address shares it. It must therefore exceed the sign-ins of the largest office in its busiest minute, counting a first sign-in twice because of the forced password change. It is configurable. Proposed default: 50 per minute, as for sign-in today.
+
+**Lockout** follows today's username rule: it starts at 20 failures and waits at most 15 minutes. As today, someone can deliberately lock another user out for that long. [Settings](https://www.keycloak.org/docs/latest/server_admin/index.html#password-guess-brute-force-attacks):
+
+- `quickLoginCheckMilliSeconds: 0`. By default two failures within a second lock the user for 60 seconds.
+- `bruteForceStrategy: LINEAR`. The wait grows by 30 seconds with every failure from the 20th on, by default only once per 20. Today it doubles, which Keycloak does not offer.
+- The failure reset time must be longer than the maximum wait, or that maximum is never reached.
 
 ## 5. Passwords of v1.0.x users
 
 **Goal: nobody resets a password.** Everyone signs in once after the upgrade.
 
-Keycloak's source at 26.8.4 supports this, but the guides do not describe it, so it is **a phase 0 proof, not a confirmed fact**:
+**Proven in phase 0** with Keycloak 26.8.4: [14 of 14 passwords](../../platform/keycloak-proofs.md#1-password-hashes) hashed by v1.0.1 sign in after import, and wrong ones are refused. The admin API stores [`credentialData` and `secretData`](https://www.keycloak.org/docs-api/latest/rest-api/index.html#CredentialRepresentation) as given, and the [argon2 provider](https://github.com/keycloak/keycloak/blob/26.8.4/crypto/default/src/main/java/org/keycloak/crypto/hash/Argon2PasswordHashProvider.java) verifies with the parameters stored next to each hash. The guides do not describe this, so CI must keep testing it (section 11).
 
-- Creating a user through the admin API accepts [`credentialData` and `secretData`](https://www.keycloak.org/docs-api/latest/rest-api/index.html#CredentialRepresentation) and [stores them as given](https://github.com/keycloak/keycloak/blob/26.8.4/server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java).
-- The [argon2 provider](https://github.com/keycloak/keycloak/blob/26.8.4/crypto/default/src/main/java/org/keycloak/crypto/hash/Argon2PasswordHashProvider.java) verifies with the parameters stored next to each hash, not the server's defaults.
-
-Our hashes (argon2id, 19 MiB, t=2, p=1) would be converted to:
+Our hashes (argon2id, 19 MiB, t=2, p=1) are converted to:
 
 ```
 credentialData: {"algorithm":"argon2","hashIterations":2,"additionalParameters":
@@ -138,8 +147,6 @@ secretData:     {"value":"<hash>","salt":"<salt>"}
 The values are read from each stored hash. Our strings use base64 without padding. Keycloak compares the hash as padded base64 text, so the converter must add the padding or every sign-in fails. We set Keycloak's [argon2 options](https://www.keycloak.org/server/all-provider-config#_argon2) to our parameters, so hashes keep the same strength.
 
 The `setup` job imports users once and can be repeated safely. Disabled users are imported disabled, and a pending password change becomes the required action.
-
-**Fallback if the proof fails:** the import creates users without a password, and HR issues temporary ones from a one-time list. That breaks the goal, so the founder decides before we go on.
 
 ## 6. Keeping two systems consistent
 
@@ -168,25 +175,25 @@ We port **area by area** instead of rewriting in one go: each step is tested aga
 
 | Phase | Content | Size |
 |---|---|---|
-| 0. Foundation and proofs | `api/` skeleton, CI, error format, audit writer, generated client, authorization matrix, the proofs below | M |
+| 0. Foundation and proofs (**done** 2026-12-24) | `api/` skeleton, CI, error format, audit writer, generated client, authorization matrix, the proofs below | M |
 | 1. Keycloak | Container, database, `setup` job, realm, theme, Caddy, sign-in, sessions, sign-out. Off by default beside Better Auth. | L |
 | 2. Accounts and employees | Create, reset, terminate, job worker, reconciliation, user import, `create-admin`, employees. Switches to Keycloak and deletes Better Auth. | L |
 | 3. Simple areas | Departments, positions, notices, appraisals | S |
 | 4. Leave | Leave and its email notifications | M |
 | 5. Data and audit | CSV import, export, audit log page | M |
 | 6. MCP | MCP server, access tokens, in-app switch | M |
-| 7. Handover | Alembic takes over, Prisma and leftover TypeScript removed, upgrade test, docs | M |
+| 7. Handover | Alembic takes over, Prisma and leftover TypeScript removed, upgrade test, memory test on a real 8 GB host, docs | M |
 
 Sign-in comes first because it carries the most risk and because Python then never has to read Better Auth cookies. From phase 2, TypeScript areas that have not moved check the new session table through the existing auth seam.
 
-**Phase 0 proofs.** If one fails, we stop and revise this ADR.
+**Phase 0 proofs.** All six passed on 2026-12-24, on local Docker and not on a real host ([results and limits](../../platform/keycloak-proofs.md)):
 
-1. Password hashes made by v1.0.1 work in Keycloak after import (section 5).
-2. Memory and startup time on an 8 GB host, with the whole stack running and during sign-ins.
-3. A user with only a username can sign in, is forced to change a temporary password, and is never asked for an email.
-4. Sign-in works at `/auth` behind Caddy and on `localhost` without it, and Keycloak and the API see the real client IP.
+1. v1.0.1 password hashes work in Keycloak after import (section 5).
+2. The stack fits in 8 GB, also during sign-ins (section 9).
+3. A username-only user can sign in, must change a temporary password, and is never asked for an email.
+4. Sign-in works at `/auth` behind Caddy and on `localhost` without it, with the real client IP. Internet clients and IPv6 are untested.
 5. The Caddy image with the per-IP limit works.
-6. Long CSV imports survive the `proxy.ts` rewrite. Next.js [ends proxied requests after 30 s by default](https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/router-utils/proxy-request.ts), and an import may run for 120 s.
+6. A 120 s request survives a `proxy.ts` rewrite with `proxyTimeout` set. By default Next.js [ends it after 30 s](https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/server/lib/router-utils/proxy-request.ts). Tested in a minimal app, not in `web`.
 
 **Rules while both backends run:**
 
@@ -201,7 +208,7 @@ Sign-in comes first because it carries the most risk and because Python then nev
 ## 8. Contract, tests, audit and MCP
 
 - **Contract.** The OpenAPI file is committed. CI regenerates it and the TypeScript client ([`@hey-api/openapi-ts`](https://github.com/hey-api/hey-api/tree/main/packages/openapi-ts), pinned) and fails on a difference. ADR-0006 error codes and ADR-0007 date rules stay the same.
-- **Authorization matrix.** ADR-0004 and ADR-0008 require one over every server action. **That suite does not exist**, apart from MCP tools and a role table for leave. Phase 0 builds it for the API: every route × anonymous, employee, HR admin, terminated, login pending. A route without a row fails CI.
+- **Authorization matrix.** ADR-0004 and ADR-0008 require one over every server action. **That suite does not exist**, apart from MCP tools and a role table for leave. Phase 0 built it for the API: every route × anonymous, employee, HR admin, terminated, login pending. A route without a row fails CI.
 - **Behaviour.** Playwright assertions stay unchanged, except in the sign-in and password specs, whose pages are now Keycloak's. Integration tests are ported to pytest.
 - **Failure tests.** Create, reset and terminate are tested with Keycloak stopped before, during and after the call.
 - **Audit log.** Same table, trigger, names and formats, in the same transaction as the change. The one exception is password changes (section 6).
@@ -211,12 +218,13 @@ Sign-in comes first because it carries the most risk and because Python then nev
 
 | Topic | Effect |
 |---|---|
-| **Memory** | The largest cost. Keycloak's docs give a [base of 1,250 MB](https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing) and recommend a [2 GB container limit](https://www.keycloak.org/server/containers#_specifying_different_memory_settings) for small production setups. On the 4 GB host documented for v1.0.x that would leave little for Postgres, `web`, `api` and builds. **The minimum host for this release is 8 GB** (founder decision, 2026-12-24). Phase 0 measures the whole stack on a host of that size. |
+| **Memory** | The largest cost. Keycloak's docs give a [base of 1,250 MB](https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing) and recommend a [2 GB container limit](https://www.keycloak.org/server/containers#_specifying_different_memory_settings) for small production setups. On the 4 GB host documented for v1.0.x that would leave little for Postgres, `web`, `api` and builds. **The minimum host for this release is 8 GB** (founder decision, 2026-12-24). [Measured in phase 0](../../platform/keycloak-proofs.md#2-memory-and-startup): container peaks add up to 1.1 GB (Keycloak 621 MiB) at about 25 sign-ins per second on two cores. That was local Docker with a stand-in API, without the operating system, host builds, large data sets or backups. **It must be repeated on a real 8 GB host before the release.** |
+| **Clustering** | By default even a single Keycloak starts clustering and opens port 7800. The proofs turned that off with `KC_CACHE=local`, which Keycloak [intends for development and testing only](https://www.keycloak.org/server/caching). Phase 1 confirms it for a single node or keeps the default, with 7800 on the internal network only. |
 | **Startup** | One more service to wait for on first start and upgrade. We ship a [pre-built, optimised image](https://www.keycloak.org/server/containers) with our theme. |
 | **Database** | A separate `keycloak` database and role on the same server, created by `db-init`. [Postgres 16 is supported](https://www.keycloak.org/server/db#_supported_databases). A separate database keeps each role out of the other's tables. |
 | **Backups** | **Passwords now live in the `keycloak` database.** A backup of `hr_web` alone no longer restores sign-in. Both are dumped together and restored together. Reconciliation reports small gaps between them. |
 | **Settings** | Three new secrets: Keycloak's database password, the API's client secret and the `setup` secret. `BETTER_AUTH_URL` keeps its name. `BETTER_AUTH_SECRET` is no longer used. |
-| **Own reverse proxy** | Operators who do not use our Caddy must add the `/auth` route and a rate limit themselves. |
+| **Own reverse proxy** | Operators who do not use our Caddy must add the `/auth` route and a rate limit themselves. Their proxy must overwrite the `X-Forwarded-*` headers, and `KC_PROXY_TRUSTED_ADDRESSES` must name the address Keycloak sees it from. |
 | **First admin** | Still `create-admin`, from a new image. The operator never needs a Keycloak admin login. The `setup` job starts with Keycloak's [temporary bootstrap account](https://www.keycloak.org/server/bootstrap-admin-recovery), replaces it with its own limited one and removes it. |
 | **Security patches** | Fixes go into the [current minor version](https://www.keycloak.org/security) or the next one, so we cannot stay on an old version. In 2026 Keycloak published [18 advisories on GitHub](https://github.com/keycloak/keycloak/security/advisories), one of them critical. Not all affect us, but we must watch them and ship our own release when one does. |
 | **Keycloak upgrades** | The database is upgraded on start and [cannot be rolled back](https://www.keycloak.org/docs/latest/upgrading/index.html#_prep_migration), only restored from a backup. |
@@ -246,8 +254,8 @@ The old password hashes stay in `hr_web` for this. The following release deletes
 
 | Risk | Mitigation |
 |---|---|
-| Password import fails | First proof in phase 0, named fallback |
-| v1.0.x hosts with 4 GB are too small | The minimum is 8 GB, stated in the release notes before anyone upgrades. Phase 0 measures the stack on an 8 GB host. |
+| Password import breaks in a later Keycloak version | Proven with 26.8.4, version pinned, upgrade test in CI with an existing password |
+| v1.0.x hosts with 4 GB are too small | The minimum is 8 GB, stated in the release notes before anyone upgrades. The test on a real 8 GB host is still open (section 9). |
 | The two systems disagree | Our database decides, retries, reconciliation, failure tests |
 | Keycloak vulnerability | Admin API and unused flows closed, version pinned, advisories watched, release on short notice |
 | Keycloak is down | Signed-in users and termination keep working. New sign-ins, password changes and resets wait. |
