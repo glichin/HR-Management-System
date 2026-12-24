@@ -37,9 +37,7 @@ def keycloak() -> FakeKeycloak:
 
 
 @pytest.fixture
-def browser(
-    app: FastAPI, database: Database, keycloak: FakeKeycloak, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[TestClient]:
+def browser(app: FastAPI, database: Database, keycloak: FakeKeycloak) -> Iterator[TestClient]:
     """A browser in front of the app, with the real session provider."""
     config = KeycloakConfig(
         public_url=KEYCLOAK_SETTINGS["keycloak_public_url"],
@@ -49,10 +47,13 @@ def browser(
         app_url=APP_URL,
     )
     client = KeycloakClient(config, httpx2.MockTransport(keycloak.handle))
-    monkeypatch.setattr(app.state, "sign_in", SignIn(config, client))
-    monkeypatch.setattr(app.state, "session_provider", CookieSessionProvider(database, APP_URL))
-    with TestClient(app, base_url=APP_URL, follow_redirects=False) as browser:
-        yield browser
+    # By hand: monkeypatch cannot restore attributes of Starlette's State.
+    before = app.state.sign_in, app.state.session_provider
+    app.state.sign_in = SignIn(config, client)
+    app.state.session_provider = CookieSessionProvider(database, APP_URL)
+    # Not a context manager: its shutdown would close the shared database.
+    yield TestClient(app, base_url=APP_URL, follow_redirects=False)
+    app.state.sign_in, app.state.session_provider = before
 
 
 @pytest.fixture
@@ -541,7 +542,8 @@ def test_change_password_asks_for_the_current_one(
     sign_in(browser, keycloak, user)
     location = start(browser, "/api/auth/change-password?returnTo=/profile")
     request = dict(parse_qsl(urlsplit(location).query))
-    assert (request["kc_action"], request["max_age"]) == ("UPDATE_PASSWORD", "0")
+    assert request["kc_action"] == "UPDATE_PASSWORD"
+    assert (request["max_age"], request["prompt"]) == ("0", "login")
     response = browser.get(keycloak.authorize(location, user))
     assert response.headers["location"] == f"{APP_URL}/profile"
     assert session_count(database) == 1

@@ -86,7 +86,7 @@
           "auth"
         ],
         "summary": "Change Password",
-        "description": "Opens Keycloak's page. max_age=0 makes it ask for the current password first.",
+        "description": "Opens Keycloak's page, which asks for the current password first.",
         "operationId": "changePassword",
         "parameters": [
           {

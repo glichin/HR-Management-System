@@ -79,8 +79,13 @@ def login(request: Request, sign_in: SignInDep, return_to: ReturnTo = None) -> R
 
 @router.get("/change-password", response_class=RedirectResponse, status_code=303)
 def change_password(_actor: SignedIn, sign_in: SignInDep, return_to: ReturnTo = None) -> Response:
-    """Opens Keycloak's page. max_age=0 makes it ask for the current password first."""
-    return _start(sign_in, return_to, {"kc_action": "UPDATE_PASSWORD", "max_age": "0"})
+    """Opens Keycloak's page, which asks for the current password first."""
+    # max_age=0 alone skips the question within a second of signing in.
+    return _start(
+        sign_in,
+        return_to,
+        {"kc_action": "UPDATE_PASSWORD", "max_age": "0", "prompt": "login"},
+    )
 
 
 @router.get("/callback", include_in_schema=False)
@@ -165,7 +170,9 @@ def _end_keycloak_session(sign_in: SignIn, response: Response, id_token: str | N
 async def _logout_token(request: Request) -> str:
     """Read by hand: FastAPI's Form needs another package."""
     values = parse_qs((await request.body()).decode("ascii", "replace")).get("logout_token", [])
-    return values[0] if len(values) == 1 else ""
+    if len(values) != 1:
+        raise ServiceError(ErrorCode.VALIDATION, "One logout_token is required.")
+    return values[0]
 
 
 @router.post("/backchannel-logout", include_in_schema=False)

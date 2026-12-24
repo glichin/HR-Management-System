@@ -31,7 +31,7 @@ export const login = <ThrowOnError extends boolean = false>(options?: Options<Lo
 /**
  * Change Password
  *
- * Opens Keycloak's page. max_age=0 makes it ask for the current password first.
+ * Opens Keycloak's page, which asks for the current password first.
  */
 export const changePassword = <ThrowOnError extends boolean = false>(options?: Options<ChangePasswordData, ThrowOnError>): RequestResult<ChangePasswordResponses, ChangePasswordErrors, ThrowOnError> => (options?.client ?? client).get<ChangePasswordResponses, ChangePasswordErrors, ThrowOnError>({ url: '/api/auth/change-password', ...options });
 
