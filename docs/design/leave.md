@@ -1,7 +1,7 @@
 # Design spec: leave that runs itself, with managers (Bet 1)
 
-Status: draft for founder review. Open questions with recommended defaults are
-in §14; the spec is written as if every default is accepted.
+Status: accepted by the founder on 2026-12-24, with every default in §14
+accepted. The spec is written on that basis.
 Roadmap: [`roadmap.md`](../product/roadmap.md) §4.1 Bet 1 and §5 (U2–U6).
 
 This spec describes behaviour, rules and the data they need. It does not name
@@ -921,12 +921,12 @@ pattern, S7 and S11, and also Appraisals. U6 in §6 and S1.
 | Manager picker | – | Searchable select (shadcn combobox) |
 | Weekend days | – | Checkbox (shadcn), if not already added |
 
-## 14. Open questions for the founder
+## 14. Decisions (founder, 2026-12-24)
 
-The first six change the data or the rules most, so they should be answered
-before building starts.
+The founder accepted every default below on 2026-12-24, so none of these
+questions is open. The first six change the data or the rules most.
 
-| # | Question | Recommended default | Why |
+| # | Question | Decision (the recommended default) | Why |
 |---|---|---|---|
 | 1 | Today a sole HR admin may approve their own leave (your ruling in #27). The roadmap says nobody can. Remove the exception? | **Yes, remove it.** They set a manager on their own record. | Meets criterion 2, and any two people are enough (§5.1). Past self-approvals stay marked. |
 | 2 | Can HR decide a request that has a manager? | **Yes**, and it shows who decided. | Covers a manager who is away, without delegates. |
