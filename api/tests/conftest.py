@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from hr_api.app import create_app
 from hr_api.db import Database
 from hr_api.settings import Settings
-from tests.support import HeaderSessionProvider
+from tests.support import APP_URL, KEYCLOAK_SETTINGS, HeaderSessionProvider
 
 
 @pytest.fixture(scope="session")
@@ -22,14 +22,15 @@ def settings() -> Settings:
 
 @pytest.fixture(scope="session")
 def app(settings: Settings) -> Iterator[FastAPI]:
-    app = create_app(settings, session_provider=HeaderSessionProvider())
+    with_keycloak = settings.model_copy(update=KEYCLOAK_SETTINGS)
+    app = create_app(with_keycloak, session_provider=HeaderSessionProvider())
     yield app
     app.state.database.close()
 
 
 @pytest.fixture(scope="session")
 def client(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app) as client:
+    with TestClient(app, base_url=APP_URL, follow_redirects=False) as client:
         yield client
 
 

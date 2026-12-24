@@ -1,7 +1,10 @@
+from typing import Any
+
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from hr_api.settings import Settings
+from tests.support import KEYCLOAK_SETTINGS
 
 
 @pytest.fixture(autouse=True)
@@ -30,3 +33,28 @@ def test_empty_optional_values_mean_the_default(monkeypatch: pytest.MonkeyPatch)
     settings = Settings()
     assert settings.log_level == "info"
     assert settings.sqlalchemy_url.drivername == "postgresql+psycopg"
+
+
+DATABASE_URL = SecretStr("postgresql://localhost/unused")
+
+
+@pytest.mark.parametrize("missing", KEYCLOAK_SETTINGS)
+def test_sign_in_stays_off_until_all_keycloak_settings_are_set(missing: str) -> None:
+    assert Settings(database_url=DATABASE_URL, **KEYCLOAK_SETTINGS).keycloak is not None
+    partial = {name: value for name, value in KEYCLOAK_SETTINGS.items() if name != missing}
+    assert Settings(database_url=DATABASE_URL, **partial).keycloak is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"keycloak_client_secret": SecretStr("hunter2")},
+        {"better_auth_url": "http://hr.test"},
+        {"better_auth_url": "https://hr.test/app"},
+        {"keycloak_public_url": "hr.test/auth"},
+    ],
+)
+def test_unsafe_keycloak_settings_stop_startup(change: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings(database_url=DATABASE_URL, **(KEYCLOAK_SETTINGS | change))
+    assert "hunter2" not in str(error.value)

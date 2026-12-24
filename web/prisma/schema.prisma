@@ -105,6 +105,23 @@ enum AuditTargetType {
   @@map("audit_target_type")
 }
 
+// Whether a login is ready in Keycloak (ADR-0013 section 6).
+enum LoginState {
+  ACTIVE
+  PENDING
+
+  @@map("login_state")
+}
+
+enum IdentityJobKind {
+  CREATE
+  RESET
+  TERMINATE
+  PASSWORD_CHANGED
+
+  @@map("identity_job_kind")
+}
+
 model Department {
   id        Int        @id @default(autoincrement())
   name      String
@@ -237,10 +254,16 @@ model User {
   employee           Employee? @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   disabledAt         DateTime? @map("disabled_at") @db.Timestamptz(3)
 
+  // Only the API reads these two (ADR-0013).
+  keycloakUserId String?    @unique @map("keycloak_user_id")
+  loginState     LoginState @default(ACTIVE) @map("login_state")
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions       Session[]
+  appSessions    AppSession[]
+  identityJobs   IdentityJob[]
   accounts       Account[]
   leaveDecisions LeaveRequest[] @relation("LeaveDecider")
   auditEntries   AuditLog[]     @relation("AuditActor")
@@ -367,4 +390,47 @@ model OrgSettings {
   updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("org_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in with Keycloak (ADR-0013). Only the API in api/ uses these tables.
+// ---------------------------------------------------------------------------
+
+model AppSession {
+  // Hex SHA-256 of the cookie value.
+  tokenHash         String   @id @map("token_hash")
+  userId            String   @map("user_id")
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The sid claim, which back-channel logout names.
+  keycloakSessionId String   @map("keycloak_session_id")
+  // Encrypted. Only used to end the Keycloak session at sign-out.
+  idToken           String   @map("id_token")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([keycloakSessionId])
+  @@index([expiresAt])
+  @@map("app_sessions")
+}
+
+// Changes made here that Keycloak still has to follow, and password changes
+// made there that were handled here.
+model IdentityJob {
+  id              Int             @id @default(autoincrement())
+  userId          String          @map("user_id")
+  user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  kind            IdentityJobKind
+  // Set for PASSWORD_CHANGED only. Unique, so an event is handled once.
+  keycloakEventId String?         @unique @map("keycloak_event_id")
+  attempts        Int             @default(0)
+  nextAttemptAt   DateTime        @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  // Never a password or personal data.
+  lastError       String?         @map("last_error")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt     DateTime?       @map("completed_at") @db.Timestamptz(3)
+
+  @@index([completedAt, nextAttemptAt])
+  @@index([userId])
+  @@map("identity_jobs")
 }

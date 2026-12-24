@@ -254,7 +254,7 @@ jobs:
           fi
 
   api-tests:
-    name: api / tests (Postgres)
+    name: api / tests (Postgres, Keycloak)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -270,8 +270,11 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://hruser:ci_password@localhost:5432/hr_api_test
+      KEYCLOAK_E2E: "1"
     steps:
       - uses: actions/checkout@v7
+      - name: Start Keycloak
+        run: sh api/tests/keycloak/run.sh
       - uses: actions/setup-node@v7
         with:
           node-version-file: web/.nvmrc
@@ -288,6 +291,9 @@ jobs:
         working-directory: api
       - run: uv run --no-sync pytest
         working-directory: api
+      - name: Keycloak log
+        if: failure()
+        run: docker logs --tail 200 hr-api-test-keycloak
 
   api-docker:
     name: api / docker build

@@ -104,6 +104,19 @@ class AuditTargetType(StrEnum):
     DATASET = "DATASET"
 
 
+class LoginState(StrEnum):
+    ACTIVE = "ACTIVE"
+    # Account changed here but not yet in Keycloak (ADR-0013 section 6).
+    PENDING = "PENDING"
+
+
+class IdentityJobKind(StrEnum):
+    CREATE = "CREATE"
+    RESET = "RESET"
+    TERMINATE = "TERMINATE"
+    PASSWORD_CHANGED = "PASSWORD_CHANGED"  # noqa: S105
+
+
 Instant = TIMESTAMP(timezone=True, precision=3)
 
 # As with Prisma, both timestamps are set by the app, not by the database.
@@ -136,6 +149,8 @@ class Base(DeclarativeBase):
         AuditAction: Enum(AuditAction, name="audit_action"),
         AuditSource: Enum(AuditSource, name="audit_source"),
         AuditTargetType: Enum(AuditTargetType, name="audit_target_type"),
+        LoginState: Enum(LoginState, name="login_state"),
+        IdentityJobKind: Enum(IdentityJobKind, name="identity_job_kind"),
     }
 
 
@@ -274,6 +289,7 @@ class User(Base):
         Index("users_email_key", "email", unique=True),
         Index("users_username_key", "username", unique=True),
         Index("users_employee_id_key", "employee_id", unique=True),
+        Index("users_keycloak_user_id_key", "keycloak_user_id", unique=True),
         Index("users_role_idx", "role"),
         CheckConstraint("username = lower(username)", name="users_username_lower_chk"),
         CheckConstraint(
@@ -291,11 +307,14 @@ class User(Base):
     username: Mapped[str]
     display_username: Mapped[str | None]
     role: Mapped[Role] = mapped_column(server_default="EMPLOYEE")
+    # Only v1.0.x reads this. For the API, Keycloak enforces the change (see auth.py).
     must_change_password: Mapped[bool] = mapped_column(server_default=false())
     employee_id: Mapped[int | None] = mapped_column(_references("employees.id"))
     disabled_at: Mapped[datetime | None]
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
+    keycloak_user_id: Mapped[str | None]
+    login_state: Mapped[LoginState] = mapped_column(server_default="ACTIVE")
 
 
 class BetterAuthSession(Base):
@@ -347,6 +366,58 @@ class BetterAuthVerification(Base):
     expires_at: Mapped[datetime]
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
+
+
+class AppSession(Base):
+    """A browser session of this API. Written only by hr_api.sign_in."""
+
+    __tablename__ = "app_sessions"
+    __table_args__ = (
+        Index("app_sessions_user_id_idx", "user_id"),
+        Index("app_sessions_keycloak_session_id_idx", "keycloak_session_id"),
+        Index("app_sessions_expires_at_idx", "expires_at"),
+        CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="app_sessions_token_hash_chk"),
+        CheckConstraint(
+            "expires_at > created_at AND expires_at <= created_at + interval '7 days'",
+            name="app_sessions_expiry_chk",
+        ),
+    )
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(_references("users.id", on_delete="CASCADE"))
+    keycloak_session_id: Mapped[str]
+    # Encrypted. Only used to end the Keycloak session at sign-out.
+    id_token: Mapped[str]
+    created_at: Mapped[CreatedAt]
+    expires_at: Mapped[datetime]
+
+
+class IdentityJob(Base):
+    """Work that keeps Keycloak in step with this database (ADR-0013 section 6)."""
+
+    __tablename__ = "identity_jobs"
+    __table_args__ = (
+        Index("identity_jobs_keycloak_event_id_key", "keycloak_event_id", unique=True),
+        Index("identity_jobs_completed_at_next_attempt_at_idx", "completed_at", "next_attempt_at"),
+        Index("identity_jobs_user_id_idx", "user_id"),
+        CheckConstraint(
+            "(kind = 'PASSWORD_CHANGED') = (keycloak_event_id IS NOT NULL)",
+            name="identity_jobs_event_chk",
+        ),
+        CheckConstraint("attempts >= 0", name="identity_jobs_attempts_chk"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(_references("users.id"))
+    kind: Mapped[IdentityJobKind]
+    keycloak_event_id: Mapped[str | None]
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        default=utc_now, server_default=func.current_timestamp()
+    )
+    last_error: Mapped[str | None]
+    created_at: Mapped[CreatedAt]
+    completed_at: Mapped[datetime | None]
 
 
 class AccessToken(Base):

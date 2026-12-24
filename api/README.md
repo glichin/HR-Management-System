@@ -26,8 +26,8 @@ uv run uvicorn hr_api.main:app --factory --reload    # http://localhost:8000/doc
 
 `python -m hr_api.main` runs it as the Docker image does, with JSON logs.
 
-There is no sign-in yet, so every route except `/api/health` answers
-`UNAUTHENTICATED`. Tests sign in with `HeaderSessionProvider` in `tests/support.py`.
+Until all Keycloak settings are present, nobody can sign in and every route except
+`/api/health` answers `UNAUTHENTICATED`.
 
 | Variable       | Default     |                                              |
 | -------------- | ----------- | -------------------------------------------- |
@@ -36,6 +36,41 @@ There is no sign-in yet, so every route except `/api/health` answers
 | `API_HOST`     | `127.0.0.1` | `0.0.0.0` in the Docker image                |
 | `API_PORT`     | `8000`      |                                              |
 | `API_DOCS`     | `false`     | Serves `/docs` and `/openapi.json`           |
+| `KEYCLOAK_PUBLIC_URL` | – | As the browser sees it, e.g. `https://$APP_DOMAIN/auth` |
+| `KEYCLOAK_INTERNAL_URL` | – | As the API reaches it, e.g. `http://keycloak:8080/auth` |
+| `KEYCLOAK_CLIENT_ID` | `hr-api` | |
+| `KEYCLOAK_CLIENT_SECRET` | – | At least 32 characters |
+| `BETTER_AUTH_URL` | – | The app's public URL, same value as for `web`. `https://`, or `http://localhost` |
+
+## Sign-in
+
+`hr_api/sign_in/`, as in ADR-0013 section 4. Keycloak's realm is `hr`.
+
+| Route | |
+| --- | --- |
+| `GET /api/auth/login?returnTo=/path` | Starts the code flow (PKCE S256, state, nonce) |
+| `GET /api/auth/callback` | Checks the ID token, creates the session |
+| `GET /api/auth/change-password?returnTo=/path` | Keycloak's page, asks for the current password first |
+| `POST /api/auth/logout` | Ends our session and Keycloak's, redirects to `/login` |
+| `POST /api/auth/backchannel-logout` | For Keycloak only. Do not expose it through `web` or Caddy |
+| `GET /api/auth/me` | The signed-in user |
+
+- **Failures** of a sign-in redirect to `/login?error=failed`, `not_allowed` or
+  `unavailable`. The login page must not start a new sign-in by itself when
+  `error` is set, or it loops.
+- **Session:** the cookie `__Host-hr_session` holds a random token, `app_sessions`
+  its SHA-256. It ends after 7 days, however much it is used. Each sign-in removes
+  expired rows.
+- **Every request** reads session, login state, `disabled_at` and employee status
+  from our database. Keycloak is not involved.
+- **Writes** with the cookie need an `Origin` header equal to `BETTER_AUTH_URL`.
+  Server actions in `web` must pass the browser's on.
+- **Tokens:** access and refresh tokens are dropped. The ID token is stored
+  encrypted (Fernet, key derived from the client secret) and only sent to Keycloak,
+  from server to server, to end its session. If that fails, a cookie makes the next
+  sign-in ask for the password. After a change of the client secret, stored ID
+  tokens are unreadable and sign-out takes that same path.
+- **`users.must_change_password`** is not checked here. See `hr_api/auth.py`.
 
 ## Test
 
@@ -47,6 +82,14 @@ export DATABASE_URL=postgresql://hr_web_app:changeme_web@localhost:5432/hr_web_t
 (cd ../web && npx prisma migrate deploy)
 uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy
+```
+
+Tests sign in with `HeaderSessionProvider` in `tests/support.py`. The sign-in itself
+is tested against `tests/fake_keycloak.py`, and against a real Keycloak with:
+
+```bash
+sh tests/keycloak/run.sh    # port 8080. The tests use port 8000.
+KEYCLOAK_E2E=1 uv run pytest tests/test_keycloak_e2e.py
 ```
 
 ## Add a route
