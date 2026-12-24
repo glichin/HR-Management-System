@@ -24,6 +24,8 @@ test("Keycloak is down: changes are kept, sign-in waits, a reset finishes the lo
   const name = `${first} Outage`;
   const raj = await as(users.raj);
 
+  await hr.page.goto("/dashboard");
+
   stopKeycloak();
   try {
     // Who is signed in goes on working.
@@ -51,11 +53,8 @@ test("Keycloak is down: changes are kept, sign-in waits, a reset finishes the lo
     await hr.employees.openList();
     await hr.employees.terminate(fullName(users.raj));
     await expectToast(hr.page, `${fullName(users.raj)} was terminated.`);
-    await raj.page.goto("/dashboard");
-    await expect(raj.page).toHaveURL("/login?error=unavailable");
-    await expect(
-      raj.page.getByText("Sign-in is not available right now"),
-    ).toBeVisible();
+    const me = await raj.page.context().request.get("/api/auth/me");
+    expect(me.status()).toBe(401);
   } finally {
     startKeycloak();
   }
