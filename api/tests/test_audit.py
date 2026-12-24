@@ -26,7 +26,7 @@ from hr_api.models import (
 )
 from tests.support import add_user
 
-TOKEN_ID = "abcdefgh"  # noqa: S105
+TOKEN_ID = "abcdefgh"
 
 StoredRows = Callable[[], list[dict[str, Any]]]
 

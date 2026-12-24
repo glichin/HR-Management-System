@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, ListDepartmentsData, ListDepartmentsErrors, ListDepartmentsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses } from './types.gen';
+import type { ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, CreateEmployeeData, CreateEmployeeErrors, CreateEmployeeLoginData, CreateEmployeeLoginErrors, CreateEmployeeLoginResponses, CreateEmployeeResponses, GetEmployeeData, GetEmployeeErrors, GetEmployeeFormOptionsData, GetEmployeeFormOptionsErrors, GetEmployeeFormOptionsResponses, GetEmployeeResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, GetMyProfileData, GetMyProfileErrors, GetMyProfileResponses, ListDepartmentsData, ListDepartmentsErrors, ListDepartmentsResponses, ListEmployeeOptionsData, ListEmployeeOptionsErrors, ListEmployeeOptionsResponses, ListEmployeesData, ListEmployeesErrors, ListEmployeesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, ResetEmployeePasswordData, ResetEmployeePasswordErrors, ResetEmployeePasswordResponses, TerminateEmployeeData, TerminateEmployeeErrors, TerminateEmployeeResponses, UpdateEmployeeData, UpdateEmployeeErrors, UpdateEmployeeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -53,3 +53,90 @@ export const getMe = <ThrowOnError extends boolean = false>(options?: Options<Ge
  * List Departments
  */
 export const listDepartments = <ThrowOnError extends boolean = false>(options?: Options<ListDepartmentsData, ThrowOnError>): RequestResult<ListDepartmentsResponses, ListDepartmentsErrors, ThrowOnError> => (options?.client ?? client).get<ListDepartmentsResponses, ListDepartmentsErrors, ThrowOnError>({ url: '/api/departments', ...options });
+
+/**
+ * List Employees
+ */
+export const listEmployees = <ThrowOnError extends boolean = false>(options?: Options<ListEmployeesData, ThrowOnError>): RequestResult<ListEmployeesResponses, ListEmployeesErrors, ThrowOnError> => (options?.client ?? client).get<ListEmployeesResponses, ListEmployeesErrors, ThrowOnError>({ url: '/api/employees', ...options });
+
+/**
+ * Create Employee
+ *
+ * Adds an employee with a login.
+ */
+export const createEmployee = <ThrowOnError extends boolean = false>(options: Options<CreateEmployeeData, ThrowOnError>): RequestResult<CreateEmployeeResponses, CreateEmployeeErrors, ThrowOnError> => (options.client ?? client).post<CreateEmployeeResponses, CreateEmployeeErrors, ThrowOnError>({
+    url: '/api/employees',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Employee Options
+ *
+ * Active employees, for pickers.
+ */
+export const listEmployeeOptions = <ThrowOnError extends boolean = false>(options?: Options<ListEmployeeOptionsData, ThrowOnError>): RequestResult<ListEmployeeOptionsResponses, ListEmployeeOptionsErrors, ThrowOnError> => (options?.client ?? client).get<ListEmployeeOptionsResponses, ListEmployeeOptionsErrors, ThrowOnError>({ url: '/api/employees/options', ...options });
+
+/**
+ * Get Employee Form Options
+ */
+export const getEmployeeFormOptions = <ThrowOnError extends boolean = false>(options?: Options<GetEmployeeFormOptionsData, ThrowOnError>): RequestResult<GetEmployeeFormOptionsResponses, GetEmployeeFormOptionsErrors, ThrowOnError> => (options?.client ?? client).get<GetEmployeeFormOptionsResponses, GetEmployeeFormOptionsErrors, ThrowOnError>({ url: '/api/employees/form-options', ...options });
+
+/**
+ * Get My Profile
+ *
+ * NOT_FOUND for a login without an employee record.
+ */
+export const getMyProfile = <ThrowOnError extends boolean = false>(options?: Options<GetMyProfileData, ThrowOnError>): RequestResult<GetMyProfileResponses, GetMyProfileErrors, ThrowOnError> => (options?.client ?? client).get<GetMyProfileResponses, GetMyProfileErrors, ThrowOnError>({ url: '/api/employees/me', ...options });
+
+/**
+ * Get Employee
+ *
+ * Employees see only themselves. Everyone else is NOT_FOUND to them.
+ */
+export const getEmployee = <ThrowOnError extends boolean = false>(options: Options<GetEmployeeData, ThrowOnError>): RequestResult<GetEmployeeResponses, GetEmployeeErrors, ThrowOnError> => (options.client ?? client).get<GetEmployeeResponses, GetEmployeeErrors, ThrowOnError>({ url: '/api/employees/{id}', ...options });
+
+/**
+ * Update Employee
+ *
+ * Replaces all fields: an optional one that is left out becomes null.
+ */
+export const updateEmployee = <ThrowOnError extends boolean = false>(options: Options<UpdateEmployeeData, ThrowOnError>): RequestResult<UpdateEmployeeResponses, UpdateEmployeeErrors, ThrowOnError> => (options.client ?? client).put<UpdateEmployeeResponses, UpdateEmployeeErrors, ThrowOnError>({
+    url: '/api/employees/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Terminate Employee
+ *
+ * Blocks the login at once and rejects pending leave.
+ */
+export const terminateEmployee = <ThrowOnError extends boolean = false>(options: Options<TerminateEmployeeData, ThrowOnError>): RequestResult<TerminateEmployeeResponses, TerminateEmployeeErrors, ThrowOnError> => (options.client ?? client).post<TerminateEmployeeResponses, TerminateEmployeeErrors, ThrowOnError>({ url: '/api/employees/{id}/terminate', ...options });
+
+/**
+ * Create Employee Login
+ *
+ * For an active employee without a login, e.g. one added by CSV import.
+ */
+export const createEmployeeLogin = <ThrowOnError extends boolean = false>(options: Options<CreateEmployeeLoginData, ThrowOnError>): RequestResult<CreateEmployeeLoginResponses, CreateEmployeeLoginErrors, ThrowOnError> => (options.client ?? client).post<CreateEmployeeLoginResponses, CreateEmployeeLoginErrors, ThrowOnError>({
+    url: '/api/employees/{id}/login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Reset Employee Password
+ *
+ * A new temporary password. Ends all sessions and revokes all access tokens.
+ */
+export const resetEmployeePassword = <ThrowOnError extends boolean = false>(options: Options<ResetEmployeePasswordData, ThrowOnError>): RequestResult<ResetEmployeePasswordResponses, ResetEmployeePasswordErrors, ThrowOnError> => (options.client ?? client).post<ResetEmployeePasswordResponses, ResetEmployeePasswordErrors, ThrowOnError>({ url: '/api/employees/{id}/reset-password', ...options });

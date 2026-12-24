@@ -1,16 +1,27 @@
 #!/bin/sh
-# Starts the Keycloak for tests/test_keycloak_e2e.py on port 8080. Throwaway:
-# in-memory database, test realm, no real secrets.
+# Starts the Keycloak for tests/test_keycloak_e2e.py: the image, database and
+# setup job of docker-compose.yml, in a Compose project of its own. Throwaway
+# secrets, never a real installation's .env.
+#   KEYCLOAK_PORT (8080) and E2E_API_PORT (8000) change the ports.
 set -eu
-here=$(cd "$(dirname "$0")" && pwd)
-docker run -d --name "${KEYCLOAK_CONTAINER:-hr-api-test-keycloak}" \
-  -p 127.0.0.1:8080:8080 --add-host api:host-gateway \
-  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=test-only \
-  -e KC_HTTP_RELATIVE_PATH=/auth \
-  -e KC_HOSTNAME=http://localhost:8080/auth -e KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true \
-  -v "$here/hr-realm.json:/opt/keycloak/data/import/hr-realm.json:ro" \
-  quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165 \
-  start-dev --import-realm
-curl --silent --show-error --fail --output /dev/null \
-  --retry 60 --retry-delay 2 --retry-all-errors \
-  http://localhost:8080/auth/realms/hr/.well-known/openid-configuration
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+cd "$root"
+export KEYCLOAK_PORT="${KEYCLOAK_PORT:-8080}"
+unset KEYCLOAK_PUBLIC_URL COMPOSE_FILE COMPOSE_PROFILES
+export DB_USER=hruser DB_PASS=test-only WEB_DB_PASS=test-only
+export KEYCLOAK_DB_PASS=test-only-database-password-0123456789
+export KEYCLOAK_SETUP_SECRET=test-only-setup-secret-0123456789abc
+export KEYCLOAK_CLIENT_SECRET=test-only-client-secret-0123456789
+export BETTER_AUTH_URL="http://localhost:${E2E_API_PORT:-8000}"
+export API_INTERNAL_URL="http://host.docker.internal:${E2E_API_PORT:-8000}"
+compose() {
+  docker compose --env-file docker/keycloak/test/empty.env \
+    -p "${COMPOSE_PROJECT_NAME:-hr-api-test}" \
+    -f docker-compose.yml -f api/tests/keycloak/compose.yml --profile keycloak "$@"
+}
+if [ $# -gt 0 ]; then
+  compose "$@"
+else
+  compose up -d --build --quiet-pull --wait keycloak
+  compose run --rm -T keycloak-setup
+fi

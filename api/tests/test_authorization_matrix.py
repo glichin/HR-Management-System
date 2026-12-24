@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from hr_api.app import create_app
 from hr_api.db import Database
-from hr_api.models import LoginState, Role
+from hr_api.models import LoginState, Role, User
 from hr_api.settings import Settings
 from tests.support import APP_URL, add_user, signed_in
 
@@ -48,7 +48,8 @@ class Row:
 
 PUBLIC = Row(anonymous=200, employee=200, hr_admin=200, terminated=200, login_pending=200)
 HR_ONLY = Row(anonymous=401, employee=403, hr_admin=200, terminated=401, login_pending=401)
-
+# HR gets past the check, to a body that is missing.
+HR_INVALID = Row(anonymous=401, employee=403, hr_admin=400, terminated=401, login_pending=401)
 SIGNED_IN = Row(anonymous=401, employee=200, hr_admin=200, terminated=401, login_pending=401)
 # For everyone: these lead to Keycloak or back to the login page.
 REDIRECT = Row(anonymous=303, employee=303, hr_admin=303, terminated=303, login_pending=303)
@@ -67,9 +68,22 @@ MATRIX: dict[tuple[str, str], Row] = {
     ),
     ("GET", "/api/auth/me"): SIGNED_IN,
     ("GET", "/api/departments"): HR_ONLY,
+    ("GET", "/api/employees"): HR_ONLY,
+    ("GET", "/api/employees/options"): HR_ONLY,
+    ("GET", "/api/employees/form-options"): HR_ONLY,
+    ("GET", "/api/employees/me"): SIGNED_IN,
+    # Someone else's id. Employees must not learn whether it exists.
+    ("GET", "/api/employees/{id}"): Row(
+        anonymous=401, employee=404, hr_admin=200, terminated=401, login_pending=401
+    ),
+    ("POST", "/api/employees"): HR_INVALID,
+    ("PUT", "/api/employees/{id}"): HR_INVALID,
+    ("POST", "/api/employees/{id}/terminate"): HR_ONLY,
+    ("POST", "/api/employees/{id}/login"): HR_INVALID,
+    ("POST", "/api/employees/{id}/reset-password"): HR_ONLY,
 }
 
-CODES = {400: "VALIDATION", 401: "UNAUTHENTICATED", 403: "FORBIDDEN"}
+CODES = {400: "VALIDATION", 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND"}
 
 
 def registered_routes(app: FastAPI) -> set[tuple[str, str]]:
@@ -96,12 +110,19 @@ def test_every_route_has_a_row(app: FastAPI) -> None:
     assert registered_routes(app) == set(MATRIX)
 
 
+@pytest.mark.usefixtures("accounts")
 @pytest.mark.parametrize("caller", Caller)
 @pytest.mark.parametrize("route", MATRIX, ids=" ".join)
 def test_matrix(
-    client: TestClient, database: Database, route: tuple[str, str], caller: Caller
+    client: TestClient,
+    database: Database,
+    route: tuple[str, str],
+    caller: Caller,
 ) -> None:
     method, path = route
+    with database.transaction() as tx:
+        target = add_user(tx, Role.EMPLOYEE)
+        path = path.replace("{id}", str(tx.get_one(User, target).employee_id))
     expected = MATRIX[route].expected(caller)
     headers = {"origin": APP_URL} | headers_for(caller, database)
     response = client.request(method, path, headers=headers)

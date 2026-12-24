@@ -18,12 +18,11 @@ from hr_api.auth import SignedIn
 from hr_api.db import Database
 from hr_api.errors import install_error_handling
 from hr_api.models import AppSession, Employee, EmploymentStatus, LoginState, Role, User
-from hr_api.settings import KeycloakConfig
-from hr_api.sign_in.flow import ASK_PASSWORD_COOKIE, SESSION_COOKIE, SignIn, safe_return_path
+from hr_api.sign_in.flow import REAUTHENTICATE_COOKIE, SESSION_COOKIE, SignIn, safe_return_path
 from hr_api.sign_in.keycloak import KeycloakClient
 from hr_api.sign_in.service import CookieSessionProvider
 from tests.fake_keycloak import ISSUER, FakeKeycloak, new_key
-from tests.support import APP_URL, KEYCLOAK_SETTINGS, NOW, add_user
+from tests.support import APP_URL, KEYCLOAK_CONFIG, NOW, add_user
 
 ORIGIN = {"origin": APP_URL}
 FAILED = f"{APP_URL}/login?error=failed"
@@ -39,17 +38,10 @@ def keycloak() -> FakeKeycloak:
 @pytest.fixture
 def browser(app: FastAPI, database: Database, keycloak: FakeKeycloak) -> Iterator[TestClient]:
     """A browser in front of the app, with the real session provider."""
-    config = KeycloakConfig(
-        public_url=KEYCLOAK_SETTINGS["keycloak_public_url"],
-        internal_url=KEYCLOAK_SETTINGS["keycloak_internal_url"],
-        client_id="hr-api",
-        client_secret=KEYCLOAK_SETTINGS["keycloak_client_secret"],
-        app_url=APP_URL,
-    )
-    client = KeycloakClient(config, httpx2.MockTransport(keycloak.handle))
+    client = KeycloakClient(KEYCLOAK_CONFIG, httpx2.MockTransport(keycloak.handle))
     # By hand: monkeypatch cannot restore attributes of Starlette's State.
     before = app.state.sign_in, app.state.session_provider
-    app.state.sign_in = SignIn(config, client)
+    app.state.sign_in = SignIn(KEYCLOAK_CONFIG, client)
     app.state.session_provider = CookieSessionProvider(database, APP_URL)
     # Not a context manager: its shutdown would close the shared database.
     yield TestClient(app, base_url=APP_URL, follow_redirects=False)
@@ -437,7 +429,7 @@ def test_logout_while_keycloak_is_down_asks_for_the_password_next_time(
     location = start(browser)
     assert dict(parse_qsl(urlsplit(location).query))["prompt"] == "login"
     browser.get(keycloak.authorize(location, user))
-    assert ASK_PASSWORD_COOKIE not in browser.cookies
+    assert REAUTHENTICATE_COOKIE not in browser.cookies
 
 
 @pytest.mark.parametrize("origin", [None, "null", "https://evil.test", "http://hr.test"])

@@ -14,11 +14,14 @@ from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from hr_api.auth import Actor
-from hr_api.clock import to_iso_instant, truncate_to_ms
+from hr_api.clock import to_iso_instant, truncate_to_ms, utc_now
 from hr_api.errors import ErrorCode
 from hr_api.models import AuditAction, AuditLog, AuditSource, AuditTargetType
 
 MAX_TOOL_TARGET_IDS = 500
+# In place of a password, which is never written.
+REDACTED = "[redacted]"
+REDACTED_CHANGED = "[redacted, changed]"
 _BATCH_SIZE = 1_000
 
 AuditValue = str | int | bool | None
@@ -39,6 +42,8 @@ class AuditEvent:
     after: Snapshot | None
     # Defaults to the actor's source.
     source: AuditSource | None = None
+    # When it happened, if that was before now.
+    at: datetime | None = None
 
 
 def _normalise(value: AuditValue | datetime) -> AuditValue:
@@ -78,6 +83,7 @@ def _row(event: AuditEvent) -> dict[str, Any] | None:
         "target_id": str(event.target_id),
         "changes": changes,
         "token_id": actor.token_id if actor else None,
+        "created_at": truncate_to_ms(event.at) if event.at else utc_now(),
     }
 
 

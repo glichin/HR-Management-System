@@ -216,6 +216,424 @@
           }
         }
       }
+    },
+    "/api/employees": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "List Employees",
+        "operationId": "listEmployees",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EmployeeStatusFilter",
+              "default": "ACTIVE"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmployeeListItem"
+                  },
+                  "title": "Response Listemployees"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Create Employee",
+        "description": "Adds an employee with a login.",
+        "operationId": "createEmployee",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployee"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateEmployeeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/options": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "List Employee Options",
+        "description": "Active employees, for pickers.",
+        "operationId": "listEmployeeOptions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Option"
+                  },
+                  "type": "array",
+                  "title": "Response Listemployeeoptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/form-options": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Get Employee Form Options",
+        "operationId": "getEmployeeFormOptions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeFormOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/me": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Get My Profile",
+        "description": "NOT_FOUND for a login without an employee record.",
+        "operationId": "getMyProfile",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{id}": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Get Employee",
+        "description": "Employees see only themselves. Everyone else is NOT_FOUND to them.",
+        "operationId": "getEmployee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Update Employee",
+        "description": "Replaces all fields: an optional one that is left out becomes null.",
+        "operationId": "updateEmployee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmployee"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{id}/terminate": {
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Terminate Employee",
+        "description": "Blocks the login at once and rejects pending leave.",
+        "operationId": "terminateEmployee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{id}/login": {
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Create Employee Login",
+        "description": "For an active employee without a login, e.g. one added by CSV import.",
+        "operationId": "createEmployeeLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialsResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{id}/reset-password": {
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "Reset Employee Password",
+        "description": "A new temporary password. Ends all sessions and revokes all access tokens.",
+        "operationId": "resetEmployeePassword",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialsResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -256,6 +674,203 @@
         "title": "AppError",
         "description": "Body of every error response."
       },
+      "Country": {
+        "type": "string",
+        "enum": [
+          "Bangladesh",
+          "Nepal",
+          "India",
+          "Pakistan",
+          "USA",
+          "Germany",
+          "Canada",
+          "Australia"
+        ],
+        "title": "Country"
+      },
+      "CreateEmployee": {
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "title": "Firstname"
+          },
+          "middleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middlename"
+          },
+          "lastName": {
+            "type": "string",
+            "title": "Lastname"
+          },
+          "departmentId": {
+            "type": "integer",
+            "title": "Departmentid"
+          },
+          "positionId": {
+            "type": "integer",
+            "title": "Positionid"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "hireDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiredate"
+          },
+          "employeeNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeenumber"
+          },
+          "country": {
+            "$ref": "#/components/schemas/Country"
+          },
+          "homeTown": {
+            "type": "string",
+            "title": "Hometown"
+          },
+          "contactNo": {
+            "type": "string",
+            "title": "Contactno"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maritalStatus": {
+            "$ref": "#/components/schemas/MaritalStatus"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "title": "Dateofbirth"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "Default: first.last, with a number if taken"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "firstName",
+          "lastName",
+          "departmentId",
+          "positionId",
+          "employmentType",
+          "country",
+          "homeTown",
+          "contactNo",
+          "email",
+          "maritalStatus",
+          "dateOfBirth"
+        ],
+        "title": "CreateEmployee"
+      },
+      "CreateEmployeeResult": {
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeDetail"
+          },
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssuedCredentials"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if Keycloak could not be reached. The change is saved and the login is PENDING. Resetting the password makes it ready."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "employee",
+          "credentials"
+        ],
+        "title": "CreateEmployeeResult"
+      },
+      "CreateLogin": {
+        "properties": {
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "Default: first.last, with a number if taken"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateLogin"
+      },
+      "CredentialsResult": {
+        "properties": {
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssuedCredentials"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if Keycloak could not be reached. The change is saved and the login is PENDING. Resetting the password makes it ready."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "credentials"
+        ],
+        "title": "CredentialsResult"
+      },
       "Department": {
         "properties": {
           "id": {
@@ -285,6 +900,399 @@
         ],
         "title": "Department"
       },
+      "EmployeeDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "firstName": {
+            "type": "string",
+            "title": "Firstname"
+          },
+          "middleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middlename"
+          },
+          "lastName": {
+            "type": "string",
+            "title": "Lastname"
+          },
+          "fullName": {
+            "type": "string",
+            "title": "Fullname"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Option"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Option"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "hireDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiredate"
+          },
+          "employeeNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeenumber"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "homeTown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hometown"
+          },
+          "contactNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contactno"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "emailIsPlaceholder": {
+            "type": "boolean",
+            "title": "Emailisplaceholder"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maritalStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaritalStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dateOfBirth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dateofbirth"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "loginState": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoginState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without a login. PENDING: the user cannot sign in until HR resets the password."
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmploymentStatus"
+          },
+          "terminatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminatedat"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "firstName",
+          "middleName",
+          "lastName",
+          "fullName",
+          "department",
+          "position",
+          "employmentType",
+          "hireDate",
+          "employeeNumber",
+          "country",
+          "homeTown",
+          "contactNo",
+          "email",
+          "emailIsPlaceholder",
+          "gender",
+          "maritalStatus",
+          "dateOfBirth",
+          "username",
+          "loginState",
+          "status",
+          "terminatedAt",
+          "createdAt"
+        ],
+        "title": "EmployeeDetail"
+      },
+      "EmployeeFormOptions": {
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "title": "Departments"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/Country"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "genders": {
+            "items": {
+              "$ref": "#/components/schemas/Gender"
+            },
+            "type": "array",
+            "title": "Genders"
+          },
+          "maritalStatuses": {
+            "items": {
+              "$ref": "#/components/schemas/MaritalStatus"
+            },
+            "type": "array",
+            "title": "Maritalstatuses"
+          },
+          "employmentTypes": {
+            "items": {
+              "$ref": "#/components/schemas/EmploymentType"
+            },
+            "type": "array",
+            "title": "Employmenttypes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "departments",
+          "positions",
+          "countries",
+          "genders",
+          "maritalStatuses",
+          "employmentTypes"
+        ],
+        "title": "EmployeeFormOptions"
+      },
+      "EmployeeListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "fullName": {
+            "type": "string",
+            "title": "Fullname"
+          },
+          "positionName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positionname"
+          },
+          "departmentName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departmentname"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmploymentStatus"
+          },
+          "terminatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "fullName",
+          "positionName",
+          "departmentName",
+          "email",
+          "role",
+          "status",
+          "terminatedAt"
+        ],
+        "title": "EmployeeListItem"
+      },
+      "EmployeeStatusFilter": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "TERMINATED",
+          "ALL"
+        ],
+        "title": "EmployeeStatusFilter"
+      },
+      "EmploymentStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "TERMINATED"
+        ],
+        "title": "EmploymentStatus"
+      },
+      "EmploymentType": {
+        "type": "string",
+        "enum": [
+          "FULL_TIME",
+          "PART_TIME",
+          "CONTRACTOR"
+        ],
+        "title": "EmploymentType"
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -296,6 +1304,16 @@
           "INTERNAL"
         ],
         "title": "ErrorCode"
+      },
+      "Gender": {
+        "type": "string",
+        "enum": [
+          "MALE",
+          "FEMALE",
+          "NON_BINARY",
+          "PREFER_NOT_TO_SAY"
+        ],
+        "title": "Gender"
       },
       "Health": {
         "properties": {
@@ -314,6 +1332,43 @@
           "status"
         ],
         "title": "Health"
+      },
+      "IssuedCredentials": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "temporaryPassword": {
+            "type": "string",
+            "title": "Temporarypassword",
+            "description": "Only in this response. Never stored or logged."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "temporaryPassword"
+        ],
+        "title": "IssuedCredentials"
+      },
+      "LoginState": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "PENDING"
+        ],
+        "title": "LoginState"
+      },
+      "MaritalStatus": {
+        "type": "string",
+        "enum": [
+          "SINGLE",
+          "MARRIED",
+          "DIVORCED"
+        ],
+        "title": "MaritalStatus"
       },
       "Me": {
         "properties": {
@@ -355,6 +1410,25 @@
         ],
         "title": "Me"
       },
+      "Option": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "Option"
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -362,6 +1436,112 @@
           "HR_ADMIN"
         ],
         "title": "Role"
+      },
+      "UpdateEmployee": {
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "title": "Firstname"
+          },
+          "middleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middlename"
+          },
+          "lastName": {
+            "type": "string",
+            "title": "Lastname"
+          },
+          "departmentId": {
+            "type": "integer",
+            "title": "Departmentid"
+          },
+          "positionId": {
+            "type": "integer",
+            "title": "Positionid"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "hireDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiredate"
+          },
+          "employeeNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeenumber"
+          },
+          "country": {
+            "$ref": "#/components/schemas/Country"
+          },
+          "homeTown": {
+            "type": "string",
+            "title": "Hometown"
+          },
+          "contactNo": {
+            "type": "string",
+            "title": "Contactno"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maritalStatus": {
+            "$ref": "#/components/schemas/MaritalStatus"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "title": "Dateofbirth"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "firstName",
+          "lastName",
+          "departmentId",
+          "positionId",
+          "employmentType",
+          "country",
+          "homeTown",
+          "contactNo",
+          "email",
+          "maritalStatus",
+          "dateOfBirth"
+        ],
+        "title": "UpdateEmployee"
       }
     }
   }

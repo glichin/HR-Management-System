@@ -101,13 +101,16 @@ def _request_validation_error(exc: RequestValidationError) -> AppError:
     fields: dict[str, list[str]] = {}
     form_errors: list[str] = []
     for error in exc.errors():
-        message = str(error["msg"]).removeprefix("Value error, ")
+        # hr_api.fields reports several messages in one error.
+        messages = error.get("ctx", {}).get("messages") or [
+            str(error["msg"]).removeprefix("Value error, ")
+        ]
         # loc is (source, field, ...), e.g. ("body", "name").
         location = error["loc"]
         if len(location) > 1 and isinstance(location[1], str):
-            fields.setdefault(location[1], []).append(message)
+            fields.setdefault(location[1], []).extend(messages)
         else:
-            form_errors.append(message)
+            form_errors.extend(messages)
     return _app_error(ErrorCode.VALIDATION, form_errors[0] if form_errors else None, fields)
 
 

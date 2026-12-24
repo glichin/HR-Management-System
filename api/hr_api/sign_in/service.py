@@ -12,6 +12,7 @@ from hr_api.clock import utc_now
 from hr_api.db import Database
 from hr_api.errors import ErrorCode, ServiceError
 from hr_api.models import AppSession, Employee, User
+from hr_api.shared import full_name
 from hr_api.sign_in.flow import SESSION_COOKIE, SESSION_SECONDS
 from hr_api.sign_in.schemas import Me
 
@@ -117,12 +118,12 @@ def get_me(actor: Actor, database: Database) -> Me:
             .outerjoin(Employee, Employee.id == User.employee_id)
             .where(User.id == actor.user_id)
         ).one()
-    names = (user.first_name, user.middle_name, user.last_name)
-    full_name = " ".join(name.strip() for name in names if name and name.strip())
     return Me(
         user_id=actor.user_id,
         employee_id=actor.employee_id,
         username=user.username,
-        display_name=full_name or user.name or user.username,
+        display_name=full_name(user.first_name, user.middle_name, user.last_name)
+        or user.name
+        or user.username,
         role=actor.role,
     )

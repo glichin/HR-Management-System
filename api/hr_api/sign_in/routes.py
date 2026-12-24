@@ -16,7 +16,7 @@ from hr_api.auth import DatabaseDep, SignedIn
 from hr_api.errors import ERROR_RESPONSES, ErrorCode, ServiceError
 from hr_api.sign_in import service
 from hr_api.sign_in.flow import (
-    ASK_PASSWORD_COOKIE,
+    REAUTHENTICATE_COOKIE,
     SESSION_COOKIE,
     SESSION_SECONDS,
     SignIn,
@@ -73,7 +73,7 @@ def _failure(sign_in: SignIn, failure: SignInFailure) -> RedirectResponse:
 def login(request: Request, sign_in: SignInDep, return_to: ReturnTo = None) -> Response:
     # Set by a sign-out that could not reach Keycloak, whose session would
     # otherwise sign the next person at this browser in without a password.
-    ask = ASK_PASSWORD_COOKIE in request.cookies
+    ask = REAUTHENTICATE_COOKIE in request.cookies
     return _start(sign_in, return_to, {"prompt": "login"} if ask else {})
 
 
@@ -144,7 +144,7 @@ def _finish(
         return response
     response = _redirect(sign_in.app_url + attempt.return_path)
     set_cookie(response, SESSION_COOKIE, token, SESSION_SECONDS)
-    clear_cookie(response, ASK_PASSWORD_COOKIE)
+    clear_cookie(response, REAUTHENTICATE_COOKIE)
     return response
 
 
@@ -164,7 +164,7 @@ def logout(request: Request, sign_in: SignInDep, database: DatabaseDep) -> Respo
 
 def _end_keycloak_session(sign_in: SignIn, response: Response, id_token: str | None) -> None:
     if id_token is None or not sign_in.keycloak.end_session(id_token):
-        set_cookie(response, ASK_PASSWORD_COOKIE, "1", SESSION_SECONDS)
+        set_cookie(response, REAUTHENTICATE_COOKIE, "1", SESSION_SECONDS)
 
 
 async def _logout_token(request: Request) -> str:

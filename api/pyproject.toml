@@ -35,7 +35,8 @@ line-length = 100
 select = ["A", "ARG", "B", "BLE", "C4", "DTZ", "E", "F", "I", "N", "PIE", "PT", "RET", "RUF", "S", "SIM", "T20", "UP", "W"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# The passwords and tokens in tests are made up.
+"tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 strict = true
