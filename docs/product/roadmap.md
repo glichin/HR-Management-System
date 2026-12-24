@@ -141,7 +141,7 @@ B4 (two-factor login) was removed by the founder and is not listed.
 - **Problem:** SAML or OIDC SSO and SCIM provisioning are paywalled in most HR SaaS. IT wants HR to be the source of truth for joiners and leavers.
 - **Target user:** 50–500-person companies on Google Workspace or Entra ID.
 - **Evidence:** [Zeltser](https://zeltser.com/witholding-sso), [Clerk](https://clerk.com/articles/auth-platforms-with-sso-and-scim-in-the-base-tier), and BambooHR's SAML only covers authentication ([Stitchflow](https://www.stitchflow.com/scim/bamboohr)).
-- **Scope:** OIDC sign-in (Google, Entra, any OIDC provider) alongside username login; outbound joiner and leaver events or an SCIM endpoint so termination deprovisions downstream.
+- **Scope:** OIDC sign-in (Google, Entra, any OIDC provider) alongside username login; outbound joiner and leaver events or an SCIM endpoint so termination deprovisions downstream. Planned base: Keycloak ([ADR-0013](../architecture/adr/0013-python-backend.md)).
 - **Size:** M
 - **Areas:** security (major review of the allowlisted auth surface), backend, platform
 - **Acceptance criteria:**
@@ -179,7 +179,7 @@ Suggested order: B1–B3, B5–B6 (B4 removed), then the Python backend move (4.
 - **Engagement surveys, recognition or an intranet.** Crowded, and outside the core.
 
 ### 4.4 Platform: move the backend to Python
-**Founder decision, 2026-12-22:** the backend moves to Python. **2026-12-23:** it is done before Bet 1, so the leave engine is not built twice. The founder's reasons are better AI support and developer friendliness. The Bet 1 design spec proceeds in parallel.
+**Founder decision, 2026-12-22:** the backend moves to Python. **2026-12-23:** it is done before Bet 1, so the leave engine is not built twice. The founder's reasons are better AI support and developer friendliness. Sign-in moves to Keycloak instead of our own auth code (founder, 2026-12-23). The Bet 1 design spec proceeds in parallel.
 
 Today the backend is TypeScript inside the Next.js app in `web/`: Prisma 7 on PostgreSQL, Better Auth, server actions, and the in-app `/api/mcp` server. Moving to Python means splitting the backend out of Next.js into its own service. That reverses the earlier call to keep one app with no separate API ([ADR-0001](../architecture/adr/0001-stack.md), [ADR-0010](../architecture/adr/0010-mcp-server.md)).
 
