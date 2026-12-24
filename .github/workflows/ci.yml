@@ -1,9 +1,12 @@
 name: CI
 
+# If branch protection is turned on, required checks would stay pending on docs-only PRs.
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", README.md, LICENSE]
   pull_request:
+    paths-ignore: ["docs/**", README.md, LICENSE]
   workflow_dispatch:
 
 concurrency:
