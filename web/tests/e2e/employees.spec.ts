@@ -358,8 +358,8 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
     const creds = await hr.employees.readCredentials();
     expect(creds.username).toBe("nico.new");
     await expect(dialog.root).toHaveCount(0);
-    await expect(hr.employees.detail("Username")).toHaveText("nico.new");
     await page.getByRole("button", { name: "Done, hide password" }).click();
+    await expect(hr.employees.detail("Username")).toHaveText("nico.new");
     await expect(reset).toBeVisible();
     await expect(trigger).toHaveCount(0);
 
