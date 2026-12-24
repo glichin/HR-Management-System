@@ -46,9 +46,12 @@ services:
       BETTER_AUTH_URL: &app-url https://${APP_DOMAIN:?APP_DOMAIN must be set}
 
   api:
-    environment:
+    environment: &api-env
       BETTER_AUTH_URL: *app-url
       KEYCLOAK_PUBLIC_URL: &keycloak-url https://${APP_DOMAIN}/auth
+
+  import-users:
+    environment: *api-env
 
   keycloak:
     ports: !reset []

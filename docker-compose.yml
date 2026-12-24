@@ -120,7 +120,7 @@ services:
     image: hr-api:latest
     # Asks often while starting, because web waits for it.
     healthcheck: { start_period: 60s, start_interval: 2s }
-    environment:
+    environment: &api-env
       DATABASE_URL: *database-url
       LOG_LEVEL: ${LOG_LEVEL:-info}
       BETTER_AUTH_URL: *app-url
@@ -129,12 +129,28 @@ services:
       KEYCLOAK_INTERNAL_URL: &keycloak-internal-url http://keycloak:8080/auth
       KEYCLOAK_CLIENT_SECRET: &client-secret ${KEYCLOAK_CLIENT_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32}
     depends_on:
+      import-users:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Creates the logins of v1.0.x in Keycloak, with their passwords, then exits.
+  # Does nothing when there are none left.
+  import-users:
+    build: ./api
+    image: hr-api:latest
+    command: ["python", "-m", "hr_api.import_users"]
+    environment: *api-env
+    depends_on:
       web-migrate:
         condition: service_completed_successfully
       keycloak-setup:
         condition: service_completed_successfully
-    restart: unless-stopped
-    mem_limit: 512m
+    restart: "no"
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

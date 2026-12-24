@@ -30,7 +30,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "create-admin": "tsx --tsconfig scripts/tsconfig.cli.json scripts/create-admin.ts",
+    "dev-logins": "docker compose -f ../compose.dev.yml run --rm --no-deps -T api python -m hr_api.dev_logins",
     "postinstall": "prisma generate"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
 # Overlay for run.sh: the production stack on test addresses. `web` is replaced
-# by a stub, which also stands in for `api`. No ports are published. Caddy makes its own certificate because .internal is not public.
+# by a stub, which also stands in for `api`. No ports are published. Caddy makes
+# its own certificate because .internal is not public.
 services:
   caddy:
     ports: !reset []
