@@ -34,7 +34,8 @@ Until all Keycloak settings are present, nobody can sign in and every route exce
 
 | Variable       | Default     |                                              |
 | -------------- | ----------- | -------------------------------------------- |
-| `DATABASE_URL` | required    | Same value as for `web`                      |
+| `DATABASE_URL` | –           | For development, same value as for `web`     |
+| `APP_DB_*`     | –           | Set by compose instead of `DATABASE_URL` ([settings](../docs/platform/deployment.md#2-databases)). One of the two is required |
 | `LOG_LEVEL`    | `info`      | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |
 | `API_HOST`     | `127.0.0.1` | `0.0.0.0` in the Docker image                |
 | `API_PORT`     | `8000`      |                                              |

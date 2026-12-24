@@ -58,3 +58,42 @@ def test_unsafe_keycloak_settings_stop_startup(change: dict[str, Any]) -> None:
     with pytest.raises(ValidationError) as error:
         Settings(database_url=DATABASE_URL, **(KEYCLOAK_SETTINGS | change))
     assert "hunter2" not in str(error.value)
+
+
+APP_DB: dict[str, Any] = {
+    "app_db_host": "db.example.com",
+    "app_db_name": "app",
+    "app_db_user": "app",
+    "app_db_password": SecretStr("p@ss:/?#%&= '\"\\$x"),
+}
+
+
+def test_the_password_and_ssl_mode_reach_the_driver_unchanged() -> None:
+    url = Settings(**APP_DB, app_db_sslmode="require").sqlalchemy_url
+    assert url.password == "p@ss:/?#%&= '\"\\$x"
+    assert (url.host, url.port, url.database) == ("db.example.com", 5432, "app")
+    assert url.query == {"sslmode": "require"}
+
+
+def test_verify_full_always_names_a_ca() -> None:
+    own = Settings(**APP_DB, app_db_sslmode="verify-full", app_db_ssl_ca="/run/ca.pem")
+    assert own.sqlalchemy_url.query["sslrootcert"] == "/run/ca.pem"
+    public = Settings(**APP_DB, app_db_sslmode="verify-full")
+    assert public.sqlalchemy_url.query["sslrootcert"] == "/etc/ssl/certs/ca-certificates.crt"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"app_db_sslmode": "verify_full"},
+        {"app_db_ssl_ca": "/run/ca.pem"},
+        {"app_db_password": None},
+        {"app_db_host": None},
+    ],
+)
+def test_bad_database_settings_stop_startup(
+    monkeypatch: pytest.MonkeyPatch, change: dict[str, Any]
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(ValidationError):
+        Settings(**(APP_DB | change))

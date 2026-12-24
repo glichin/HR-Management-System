@@ -125,6 +125,11 @@ jobs:
         working-directory: web
       - name: Memory in use
         run: docker stats --no-stream
+      # Here because the images are built already.
+      - name: Databases outside the stack
+        run: |
+          $STACK stop
+          bash docker/postgres/test/run.sh
       - name: Logs
         if: failure()
         run: |

@@ -55,9 +55,13 @@ services:
       PGUSER: hruser
       PGPASSWORD: changeme
       PGDATABASE: postgres
-      KEYCLOAK_DB_PASS: &db-pass dev-only-keycloak-database-password
-      KEYCLOAK_SETUP_SECRET: &setup-secret dev-only-keycloak-setup-secret-0000
-      KEYCLOAK_CLIENT_SECRET: &client-secret dev-only-keycloak-client-secret-000
+      <<: &keycloak-db
+        KEYCLOAK_DB_HOST: db
+        KEYCLOAK_DB_PORT: "5432"
+        KEYCLOAK_DB_NAME: keycloak
+        KEYCLOAK_DB_USER: keycloak
+        KEYCLOAK_DB_PASSWORD: dev-only-keycloak-database-password
+        KEYCLOAK_DB_SSLMODE: prefer
     volumes:
       - ./docker/postgres:/scripts:ro
     command: ["sh", "/scripts/create-keycloak-db.sh"]
@@ -70,9 +74,8 @@ services:
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     environment:
-      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
-      KC_DB_PASSWORD: *db-pass
-      KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: *setup-secret
+      <<: *keycloak-db
+      KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: &setup-secret dev-only-keycloak-setup-secret-0000
       KC_HOSTNAME: &keycloak-url http://localhost:${KEYCLOAK_PORT:-8080}/auth
     depends_on:
       keycloak-db-init:
@@ -84,7 +87,7 @@ services:
     environment:
       KEYCLOAK_INTERNAL_URL: &keycloak-internal-url http://keycloak:8080/auth
       KEYCLOAK_SETUP_SECRET: *setup-secret
-      KEYCLOAK_CLIENT_SECRET: *client-secret
+      KEYCLOAK_CLIENT_SECRET: &client-secret dev-only-keycloak-client-secret-000
       APP_URL: &app-url http://localhost:${WEB_PORT:-3000}
       API_INTERNAL_URL: http://api:8000
     volumes:

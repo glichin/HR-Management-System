@@ -40,6 +40,8 @@ All commands run from `web/`.
 - Specs are parallel-safe: created records get unique names (`uid()`), and a test that changes a user changes that user's own fixture account. Every fixture account uses the password `QaPass#2026`.
 - `BETTER_AUTH_URL` must equal the browser origin, or the API refuses writes. Use `localhost`, not `127.0.0.1`, or the browser drops the session cookie.
 
+- `docker/postgres/test/run.sh` runs the stack with both databases on a TLS server of their own, without Playwright: sign-in, import, SSL modes per driver, refused settings and the upgrade of a v1.0.x volume. CI runs it after the E2E tests, with their images.
+
 ```bash
 docker compose --env-file web/tests/stack.env -f docker-compose.yml \
   -f web/tests/compose.yml up -d --build --wait web

@@ -3,14 +3,15 @@
 Owner: Security / Platform. Decision: [ADR-0013](../architecture/adr/0013-python-backend.md).
 
 Everyone signs in with Keycloak. It keeps the passwords, and our database decides
-who may do what. It is part of the normal stack, on the same Postgres server as
-the app but in its own database. `main` only: v1.0.x does not have it.
+who may do what. It is part of the normal stack and has a PostgreSQL
+database of its own, in the built-in container or
+[on your own server](deployment.md#2-databases). `main` only: v1.0.x does not have it.
 
 ## Parts
 
 | Part | What it does |
 |---|---|
-| `keycloak-db-init` | Creates the `keycloak` role and database on the existing Postgres server, also on existing volumes. Stops if a secret is missing or shorter than 32 characters. |
+| `keycloak-db-init` | Creates Keycloak's role and database in the built-in container, also on existing volumes. Does not run when `KEYCLOAK_DB_HOST` is another server. |
 | `keycloak` | Keycloak 26.8 with our login theme, pre-built ([`docker/keycloak`](../../docker/keycloak/Dockerfile)). Limited to 2 GB of memory. |
 | `keycloak-setup` | Applies [`docker/keycloak/setup`](../../docker/keycloak/setup/setup.py) through the admin API on every deploy, then exits. |
 | `import-users` | Gives the logins of v1.0.x a user in Keycloak with the same password, then exits. Does nothing when there are none left. |
@@ -52,10 +53,11 @@ image. HR manages logins in the app.
 
 ## In production
 
-See [deployment.md](deployment.md). The host needs 8 GB of memory. `.env` needs three
-different secrets, each from `openssl rand -hex 32`: `KEYCLOAK_DB_PASS`,
-`KEYCLOAK_SETUP_SECRET` and `KEYCLOAK_CLIENT_SECRET`. Without them the start fails
-and names the missing one.
+See [deployment.md](deployment.md). The host needs 8 GB of memory. `.env` needs
+`KEYCLOAK_DB_PASSWORD`, and two different secrets of at least 32 characters:
+`KEYCLOAK_SETUP_SECRET` and `KEYCLOAK_CLIENT_SECRET`. Each can come from
+`openssl rand -hex 32`. Without them the start fails and names the missing one. The other
+`KEYCLOAK_DB_*` settings are in [deployment.md](deployment.md#2-databases).
 
 - **Rate limit.** Caddy allows 50 POST requests to `/auth` per minute and client
   address (`KEYCLOAK_RATE_LIMIT`, `KEYCLOAK_RATE_WINDOW`), then answers 429. All
@@ -83,7 +85,8 @@ On an empty database it signs in with a temporary bootstrap client, creates the
 realm and the `hr-setup` service account, and deletes the bootstrap client last.
 `hr-setup` can administer realm `hr` only.
 
-- `KEYCLOAK_CLIENT_SECRET` and `KEYCLOAK_DB_PASS`: change them in `.env` and deploy.
+- `KEYCLOAK_CLIENT_SECRET` and `KEYCLOAK_DB_PASSWORD`: change them in `.env` and deploy.
+  On your own database server, change the role's password there first.
 - **Lost or changed setup secret.** The job then fails with "Keycloak does not
   accept hr-setup". Put the new secret in `.env`, create the bootstrap client
   again and run the job, which removes it. Use the same `-f` and `-p` options

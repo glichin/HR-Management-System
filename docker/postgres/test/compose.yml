@@ -1,0 +1,35 @@
+# Overlay for run.sh: a PostgreSQL server outside the stack that takes only
+# encrypted connections, and image names that no real installation uses.
+services:
+  outside:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${OUTSIDE_PASSWORD}
+      # As in .env, so special characters arrive here the same way.
+      APP_PASSWORD: ${OUTSIDE_APP_PASSWORD}
+      KEYCLOAK_PASSWORD: ${OUTSIDE_KEYCLOAK_PASSWORD}
+    volumes:
+      - ${TEST_TLS}:/tls:ro
+      - ./docker/postgres/test/prepare.sh:/docker-entrypoint-initdb.d/prepare.sh:ro
+    tmpfs: [/var/lib/postgresql/data]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        install -o postgres -m 600 /tls/server.key /tmp/server.key
+        printf 'local all all trust\nhostssl all all all scram-sha-256\n' > /tmp/hba.conf
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/server.pem \
+          -c ssl_key_file=/tmp/server.key -c hba_file=/tmp/hba.conf
+    networks:
+      default:
+        # The certificate names only the first one.
+        aliases: [outside.test, other-name.test]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  web-migrate: { image: hr-own-pg-migrate }
+  web: { image: hr-own-pg-web }
+  api: { image: &api hr-own-pg-api }
+  import-users: { image: *api }
+  keycloak: { image: hr-own-pg-keycloak }

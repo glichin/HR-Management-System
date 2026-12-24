@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
+# As in libpq, for every part of the stack (docs/platform/deployment.md).
+SslMode = Literal["disable", "prefer", "require", "verify-full"]
 LogLevel = Literal["fatal", "error", "warn", "info", "debug", "trace"]
 
 
@@ -55,7 +57,17 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    database_url: Annotated[SecretStr, AfterValidator(_check_database_url)]
+    # One URL, for development and tests. Compose sets APP_DB_* instead.
+    database_url: Annotated[SecretStr, AfterValidator(_check_database_url)] | None = None
+    app_db_host: str | None = None
+    app_db_port: int = Field(default=5432, ge=1, le=65535)
+    app_db_name: str | None = None
+    app_db_user: str | None = None
+    app_db_password: SecretStr | None = None
+    app_db_sslmode: SslMode = "prefer"
+    # A PEM file for verify-full. Without it, the public CAs are trusted.
+    app_db_ssl_ca: str | None = None
+
     log_level: LogLevel = "info"
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
@@ -70,6 +82,17 @@ class Settings(BaseSettings):
     keycloak_client_secret: Annotated[SecretStr, Field(min_length=32)] | None = None
     # The app's public URL. Keeps its v1.0.x name (ADR-0013 section 9).
     better_auth_url: HttpUrl | None = None
+
+    @model_validator(mode="after")
+    def _a_database_must_be_set(self) -> Self:
+        if self.app_db_host is None:
+            if self.database_url is None:
+                raise ValueError("database_url must be set, or APP_DB_HOST and the other APP_DB_*")
+        elif not (self.app_db_name and self.app_db_user and self.app_db_password):
+            raise ValueError("APP_DB_NAME, APP_DB_USER and APP_DB_PASSWORD must be set")
+        if self.app_db_ssl_ca is not None and self.app_db_sslmode != "verify-full":
+            raise ValueError("APP_DB_SSL_CA needs APP_DB_SSLMODE=verify-full")
+        return self
 
     @model_validator(mode="after")
     def _browsers_must_accept_our_cookies(self) -> Self:
@@ -100,5 +123,21 @@ class Settings(BaseSettings):
 
     @property
     def sqlalchemy_url(self) -> URL:
+        if self.app_db_host is not None and self.app_db_password is not None:
+            query: dict[str, str] = {"sslmode": self.app_db_sslmode}
+            if self.app_db_sslmode == "verify-full":
+                # Debian's file, because the OpenSSL inside psycopg has none.
+                query["sslrootcert"] = self.app_db_ssl_ca or "/etc/ssl/certs/ca-certificates.crt"
+            return URL.create(
+                "postgresql+psycopg",
+                username=self.app_db_user,
+                password=self.app_db_password.get_secret_value(),
+                host=self.app_db_host,
+                port=self.app_db_port,
+                database=self.app_db_name,
+                query=query,
+            )
+        if self.database_url is None:
+            raise ValueError("no database is set")
         url = make_url(self.database_url.get_secret_value())
         return url.set(drivername="postgresql+psycopg")
