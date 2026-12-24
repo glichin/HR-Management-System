@@ -1,14 +1,28 @@
+import hashlib
 from collections.abc import Iterator
+from contextlib import nullcontext
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
 
 from hr_api.app import create_app
 from hr_api.db import Database
+from hr_api.identity.accounts import Accounts
+from hr_api.identity.keycloak_admin import KeycloakAdmin
 from hr_api.settings import Settings
-from tests.support import APP_URL, KEYCLOAK_SETTINGS, HeaderSessionProvider
+from tests.fake_keycloak_admin import FakeKeycloakAdmin
+from tests.support import (
+    APP_URL,
+    KEYCLOAK_CONFIG,
+    KEYCLOAK_SETTINGS,
+    HeaderSessionProvider,
+    retire_logins,
+)
 
 
 @pytest.fixture(scope="session")
@@ -21,7 +35,39 @@ def settings() -> Settings:
 
 
 @pytest.fixture(scope="session")
-def app(settings: Settings) -> Iterator[FastAPI]:
+def committed_url(settings: Settings) -> URL:
+    """A copy of the test database for tests that really commit.
+
+    It is made once per schema version and kept, so the other tests still start
+    from an empty database.
+    """
+    url = settings.sqlalchemy_url
+    source = create_engine(url)
+    with source.connect() as connection:
+        migrations = connection.scalars(
+            text("SELECT migration_name FROM _prisma_migrations ORDER BY migration_name")
+        ).all()
+    source.dispose()
+    version = hashlib.sha256("\n".join(migrations).encode()).hexdigest()[:8]
+    copy = url.set(database=f"{url.database}_commits_{version}")
+    server = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    quote = server.dialect.identifier_preparer.quote
+    with server.connect() as connection:
+        exists = text("SELECT 1 FROM pg_database WHERE datname = :name")
+        if connection.scalar(exists, {"name": copy.database}) is None:
+            connection.execute(
+                text(
+                    f"CREATE DATABASE {quote(copy.database or '')}"
+                    f" TEMPLATE {quote(url.database or '')}"
+                )
+            )
+    server.dispose()
+    return copy
+
+
+# After committed_url, because a database with connections cannot be copied.
+@pytest.fixture(scope="session")
+def app(settings: Settings, committed_url: URL) -> Iterator[FastAPI]:  # noqa: ARG001
     with_keycloak = settings.model_copy(update=KEYCLOAK_SETTINGS)
     app = create_app(with_keycloak, session_provider=HeaderSessionProvider())
     yield app
@@ -50,5 +96,35 @@ def database(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Iterator[Database
             connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
         )
         monkeypatch.setattr(database, "_sessions", sessions)
+        # A lock on another connection would not see this one's data.
+        monkeypatch.setattr(database, "exclusive", lambda _name: nullcontext(database))
         yield database
         outer.rollback()
+
+
+@pytest.fixture
+def committed(committed_url: URL) -> Iterator[Database]:
+    """For tests with several connections. They really commit, and earlier rows stay."""
+    database = Database(committed_url)
+    retire_logins(database)
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def keycloak() -> FakeKeycloakAdmin:
+    return FakeKeycloakAdmin()
+
+
+@pytest.fixture
+def keycloak_admin(keycloak: FakeKeycloakAdmin) -> KeycloakAdmin:
+    return KeycloakAdmin(KEYCLOAK_CONFIG, httpx2.MockTransport(keycloak.handle))
+
+
+@pytest.fixture
+def accounts(app: FastAPI, database: Database, keycloak_admin: KeycloakAdmin) -> Iterator[Accounts]:
+    """The app's own, in front of the fake Keycloak."""
+    before = app.state.accounts
+    app.state.accounts = Accounts(database, keycloak_admin)
+    yield app.state.accounts
+    app.state.accounts = before

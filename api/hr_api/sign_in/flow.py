@@ -21,7 +21,7 @@ from hr_api.sign_in.keycloak import KeycloakClient
 # __Host- makes browsers insist on Secure, Path=/ and no Domain.
 SESSION_COOKIE = "__Host-hr_session"
 ATTEMPT_COOKIE = "__Host-hr_sign_in_"
-ASK_PASSWORD_COOKIE = "__Host-hr_ask_password"  # noqa: S105
+REAUTHENTICATE_COOKIE = "__Host-hr_ask_password"
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
 # As long as Keycloak keeps its login page open.

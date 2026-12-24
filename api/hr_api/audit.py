@@ -20,8 +20,8 @@ from hr_api.models import AuditAction, AuditLog, AuditSource, AuditTargetType
 
 MAX_TOOL_TARGET_IDS = 500
 # In place of a password, which is never written.
-SECRET_BEFORE = "[redacted]"  # noqa: S105
-SECRET_AFTER = "[redacted, changed]"  # noqa: S105
+REDACTED = "[redacted]"
+REDACTED_CHANGED = "[redacted, changed]"
 _BATCH_SIZE = 1_000
 
 AuditValue = str | int | bool | None

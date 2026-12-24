@@ -25,7 +25,7 @@ from hr_api.app import create_app
 from hr_api.db import Database
 from hr_api.models import Employee, Role, User
 from hr_api.settings import Settings
-from hr_api.sign_in.flow import ASK_PASSWORD_COOKIE, SESSION_COOKIE
+from hr_api.sign_in.flow import REAUTHENTICATE_COOKIE, SESSION_COOKIE
 from tests.support import add_user
 
 pytestmark = pytest.mark.skipif("KEYCLOAK_E2E" not in os.environ, reason="KEYCLOAK_E2E is not set")
@@ -33,8 +33,8 @@ pytestmark = pytest.mark.skipif("KEYCLOAK_E2E" not in os.environ, reason="KEYCLO
 APP = "http://localhost:8000"
 KEYCLOAK = "http://localhost:8080/auth"
 ADMIN = f"{KEYCLOAK}/admin/realms/hr"
-PASSWORD = "a first password"  # noqa: S105
-NEW_PASSWORD = "a second password"  # noqa: S105
+PASSWORD = "a first password"
+NEW_PASSWORD = "a second password"
 
 
 @dataclass
@@ -174,7 +174,7 @@ def test_sign_in_and_out(admin: httpx2.Client, add_login: Callable[..., Login]) 
     login = add_login()
     browser = Browser()
     page = browser.open("/api/auth/login?returnTo=/done")
-    page = browser.submit(page, username=login.username, password="wrong")  # noqa: S106
+    page = browser.submit(page, username=login.username, password="wrong")
     assert asks_for_password(page)
     assert browser.me().status_code == 401
     page = browser.submit(page, username=login.username, password=PASSWORD)
@@ -190,7 +190,7 @@ def test_sign_in_and_out(admin: httpx2.Client, add_login: Callable[..., Login]) 
     time.sleep(2)
     response = browser.request("POST", f"{APP}/api/auth/logout", headers={"origin": APP})
     assert response.headers["location"] == f"{APP}/login"
-    assert ASK_PASSWORD_COOKIE not in browser.cookies
+    assert REAUTHENTICATE_COOKIE not in browser.cookies
     assert browser.me().status_code == 401
     assert admin.get(f"{ADMIN}/users/{login.keycloak_id}/sessions").json() == []
     assert asks_for_password(browser.open("/api/auth/login"))
