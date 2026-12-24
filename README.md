@@ -1,3 +1,5 @@
+![HR Management System: employees, leave and appraisals, on your own server. Beside the text, the app's list of pending leave requests with approve and reject buttons.](docs/images/banner.png)
+
 # HR Management System
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
