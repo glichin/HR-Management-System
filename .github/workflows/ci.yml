@@ -303,3 +303,12 @@ jobs:
           push: false
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api,compression=zstd
+
+  keycloak:
+    name: keycloak / images, setup, security settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Builds the Keycloak and Caddy images, then starts the stack.
+      - run: bash docker/keycloak/test/run.sh

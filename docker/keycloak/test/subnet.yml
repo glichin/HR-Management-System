@@ -1,0 +1,4 @@
+# Same network addresses as compose.yml, for the step before Keycloak is added.
+networks:
+  default:
+    ipam: { config: [{ subnet: 10.231.79.0/24 }] }

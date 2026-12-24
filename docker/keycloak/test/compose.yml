@@ -1,0 +1,49 @@
+# Overlay for run.sh: the production stack with Keycloak on test addresses.
+# `web` is replaced by a stub, which also stands in for the API. No ports are
+# published. Caddy makes its own certificate because .internal is not public.
+services:
+  caddy:
+    ports: !reset []
+    networks:
+      default:
+        aliases: ["${APP_DOMAIN}"]
+
+  web:
+    build: !reset null
+    image: &python python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+    command: ["python", "-I", "/test/stub.py"]
+    volumes: ["./docker/keycloak/test:/test:ro"]
+    depends_on: !reset []
+    networks:
+      default:
+        aliases: [api]
+
+  # Two test clients with known addresses.
+  client-a: &client
+    profiles: [test]
+    image: *python
+    environment: &client-env
+      APP_DOMAIN: ${APP_DOMAIN}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      KEYCLOAK_SETUP_SECRET: ${KEYCLOAK_SETUP_SECRET}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      APP_URL: https://${APP_DOMAIN}
+      API_INTERNAL_URL: http://api:8000
+      KEYCLOAK_RATE_LIMIT: "50"
+      ADDRESS: 10.231.79.101
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./docker/keycloak:/keycloak:ro
+    entrypoint: ["python", "/keycloak/test/checks.py"]
+    networks: { default: { ipv4_address: 10.231.79.101 } }
+  client-b:
+    <<: *client
+    environment:
+      <<: *client-env
+      ADDRESS: 10.231.79.102
+    networks: { default: { ipv4_address: 10.231.79.102 } }
+
+networks:
+  default:
+    ipam: { config: [{ subnet: 10.231.79.0/24 }] }
