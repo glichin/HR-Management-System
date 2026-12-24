@@ -1,0 +1,42 @@
+# No `trusted_proxies`, as in docker/caddy/Caddyfile: Caddy discards the
+# client's X-Forwarded-* headers and sets its own.
+{
+	order rate_limit before basic_auth
+}
+
+hr.proof.test {
+	tls internal
+
+	rate_limit {
+		zone sign_in {
+			match {
+				method POST
+				path /auth/realms/hr/login-actions/* /auth/realms/hr/protocol/openid-connect/token
+			}
+			key {remote_host}
+			events {$RATE_EVENTS:20}
+			window {$RATE_WINDOW:1m}
+		}
+	}
+
+	@keycloak path /auth/realms/hr/* /auth/resources/*
+	handle @keycloak {
+		reverse_proxy keycloak:8080
+	}
+	handle /auth* {
+		respond 404
+	}
+	# Stand-in API, reachable directly because v1.0.1 has no rewrite to it.
+	handle /spike/* {
+		reverse_proxy api:8000
+	}
+	# Minimal Next.js app for proof 6.
+	handle /next/* {
+		reverse_proxy next-rewrite:3000
+	}
+	handle {
+		reverse_proxy web:3000 {
+			health_uri /api/health
+		}
+	}
+}
