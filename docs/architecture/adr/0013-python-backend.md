@@ -1,8 +1,8 @@
 # ADR-0013: Move the backend to Python, with Keycloak for sign-in
 
-- Status: Proposed (the founder accepts it by merging)
+- Status: Accepted (founder, 2026-12-24)
 - Date: 2026-12-23
-- Would supersede parts of ADR-0001, ADR-0004 and ADR-0010 (section 12)
+- Supersedes parts of ADR-0001, ADR-0004 and ADR-0010 (section 12)
 
 ## Context
 
@@ -12,6 +12,7 @@ Founder decisions:
 - **2026-12-23:** the move happens **before Bet 1** (the leave engine), so Bet 1 is not built twice.
 - **2026-12-23:** sign-in uses **Keycloak**, not an auth module of our own. The founder wants proven auth instead of our own sign-in code and gave no further reason.
 - **2026-12-24:** the minimum host for the Python and Keycloak release is **8 GB** of memory, up from 4 GB, to make room for Keycloak. v1.0.x keeps its 4 GB minimum.
+- **2026-12-24:** **one release at the end** is accepted. Until then v1.0.x gets only security and bug fixes.
 
 How far the reasons for Python carry today:
 
@@ -163,7 +164,7 @@ Creating, resetting and terminating used to be one transaction with the audit lo
 
 ## 7. Migration approach
 
-We port **area by area** instead of rewriting in one go: each step is tested against the running app, and `main` stays green after every phase. Self-hosters never see the in-between state. The next feature release is cut after the last phase. Security fixes for v1.0.x go out from a `release/1.0` branch.
+We port **area by area** instead of rewriting in one go: each step is tested against the running app, and `main` stays green after every phase. Self-hosters never see the in-between state. The next feature release is cut after the last phase. Until then v1.0.x gets only security and bug fixes, from a `release/1.0` branch.
 
 | Phase | Content | Size |
 |---|---|---|
@@ -270,14 +271,13 @@ The old password hashes stay in `hr_web` for this. The following release deletes
 
 ## 12. Consequences for other ADRs
 
-No other ADR is edited yet. On acceptance:
+With this ADR accepted, these parts of other ADRs are superseded or change. Their text is not edited yet:
 
 - **ADR-0001**, superseded: Prisma, Better Auth, Zod as the server's validator, `@node-rs/argon2`, Vitest for backend tests, npm as the only package manager, "There is no separate REST API". Unchanged: Next.js, Tailwind and shadcn/ui, Playwright, PostgreSQL, Docker self-hosting.
 - **ADR-0004**, superseded: the Better Auth library section, the sign-in and password rules, and "it's all one transaction" for accounts. Unchanged: the two roles, checks in every service, status read on every request, no self sign-up. Phase 2 rewrites it.
 - **ADR-0010**, superseded: its location in Next.js, the TypeScript SDK and the lanes. Unchanged: switches, tokens, tools, PII, audit and limits.
 - ADR-0002, 0003, 0005, 0006, 0008, 0011 and 0012 keep their rules but name TypeScript files. Each is updated in the phase that moves its area.
 
-## 13. Open questions for the founder
+## 13. Open question for the founder
 
-1. **Is one release at the end acceptable?** v1.0.x users would get only security fixes until then.
-2. **Which AI features should this enable?** None is named. Roadmap 4.3 rules out a generic chatbot and allows only an optional, locally hosted policy assistant later. A local model would need far more memory than Keycloak.
+**Which AI features should this enable?** None is named. Roadmap 4.3 rules out a generic chatbot and allows only an optional, locally hosted policy assistant later. A local model would need far more memory than Keycloak.

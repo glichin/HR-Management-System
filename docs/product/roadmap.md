@@ -183,7 +183,7 @@ Suggested order: B1–B3, B5–B6 (B4 removed), then the Python backend move (4.
 
 Today the backend is TypeScript inside the Next.js app in `web/`: Prisma 7 on PostgreSQL, Better Auth, server actions, and the in-app `/api/mcp` server. Moving to Python means splitting the backend out of Next.js into its own service. That reverses the earlier call to keep one app with no separate API ([ADR-0001](../architecture/adr/0001-stack.md), [ADR-0010](../architecture/adr/0010-mcp-server.md)).
 
-The proposed framework, auth, migration phases and remaining open questions are in [ADR-0013](../architecture/adr/0013-python-backend.md).
+The accepted framework, auth, migration phases and the remaining open question are in [ADR-0013](../architecture/adr/0013-python-backend.md) (accepted by the founder, 2026-12-24).
 
 ---
 
