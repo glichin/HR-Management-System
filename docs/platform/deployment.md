@@ -32,7 +32,7 @@ This describes `main`, the unreleased next version. To install or run **v1.0.2**
 ```
 
 Jobs run before the services on every `up` and exit: `db-check`, `db-init`,
-`web-migrate`, `keycloak-db-init`, `keycloak-setup` and `import-users`
+`keycloak-db-init`, `db-ready`, `web-migrate`, `keycloak-setup` and `import-users`
 ([Keycloak](keycloak.md)).
 
 **Host:** a single Linux VM with Docker Engine and the Compose plugin, at
@@ -302,7 +302,8 @@ anything happens, and the message shows this table. Keep the old values:
    `COMPOSE_PROFILES` line from `.env.example`. Leave the old lines for a rollback.
 4. Start as in section 4, in the same directory.
 
-With a wrong name, `db-init` stops and says which one is right. It never makes an empty
+With a wrong name the start stops, and `docker compose logs db-init` says which one is
+right. It never makes an empty
 database next to your data.
 
 ## 6. Open questions

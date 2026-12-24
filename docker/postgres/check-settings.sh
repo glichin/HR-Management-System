@@ -1,7 +1,8 @@
 #!/bin/sh
 # Service `db-check`, which runs before everything else: refuses database
 # settings that cannot work, and signs in to databases outside this stack once.
-# It only reads.
+# It only reads. With the argument "built-in" it is service `db-ready`, which signs
+# in to the built-in database after the db-init jobs.
 set -eu
 
 failed=
@@ -61,28 +62,10 @@ check() { # PREFIX PROFILE
   fi
 }
 
-built_in=
-check APP_DB app-db-postgres
-check KEYCLOAK_DB keycloak-db-postgres
-
-if [ -n "$built_in" ] && [ -z "$POSTGRES_PASSWORD" ]; then
-  problem "POSTGRES_PASSWORD must be set for the built-in database."
-fi
-if [ "$APP_DB_HOST:$APP_DB_PORT" = "$KEYCLOAK_DB_HOST:$KEYCLOAK_DB_PORT" ]; then
-  [ "$APP_DB_NAME" != "$KEYCLOAK_DB_NAME" ] || problem "The app and Keycloak need two databases: APP_DB_NAME and KEYCLOAK_DB_NAME are the same."
-  if [ "$APP_DB_HOST" = postgres ] && [ "$APP_DB_USER" = "$KEYCLOAK_DB_USER" ]; then
-    problem "APP_DB_USER and KEYCLOAK_DB_USER must differ for the built-in database."
-  fi
-fi
-for name in KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET; do
-  secret=$(value "$name")
-  [ "${#secret}" -ge 32 ] || problem "$name must have at least 32 characters: openssl rand -hex 32"
-done
-stop_if_failed
-
 connect() { # PREFIX
   host=$(value "$1_HOST")
-  if [ "$host" = postgres ]; then return; fi
+  if [ "$host" = postgres ] && [ "$where" = outside ]; then return; fi
+  if [ "$host" != postgres ] && [ "$where" = built-in ]; then return; fi
   ca=$(value "$1_SSL_CA")
   export PGHOST="$host" PGCONNECT_TIMEOUT=10 PGSSLROOTCERT=
   PGPORT=$(value "$1_PORT") PGDATABASE=$(value "$1_NAME") PGUSER=$(value "$1_USER")
@@ -103,6 +86,36 @@ connect() { # PREFIX
   [ "$4" = t ] || problem "$1: $PGUSER may not create tables. As the owner of the database: GRANT USAGE, CREATE ON SCHEMA public TO \"$PGUSER\";"
   if [ -z "$failed" ]; then echo "$1: signed in at $PGHOST:$PGPORT, PostgreSQL $2, sslmode $PGSSLMODE"; fi
 }
+
+where=${1:-outside}
+if [ "$where" = built-in ]; then
+  connect APP_DB
+  connect KEYCLOAK_DB
+  if [ -n "$failed" ]; then
+    echo "The built-in database is not set up for these settings. The reason is in: docker compose logs db-init keycloak-db-init" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+built_in=
+check APP_DB app-db-postgres
+check KEYCLOAK_DB keycloak-db-postgres
+
+if [ -n "$built_in" ] && [ -z "$POSTGRES_PASSWORD" ]; then
+  problem "POSTGRES_PASSWORD must be set for the built-in database."
+fi
+if [ "$APP_DB_HOST:$APP_DB_PORT" = "$KEYCLOAK_DB_HOST:$KEYCLOAK_DB_PORT" ]; then
+  [ "$APP_DB_NAME" != "$KEYCLOAK_DB_NAME" ] || problem "The app and Keycloak need two databases: APP_DB_NAME and KEYCLOAK_DB_NAME are the same."
+  if [ "$APP_DB_HOST" = postgres ] && [ "$APP_DB_USER" = "$KEYCLOAK_DB_USER" ]; then
+    problem "APP_DB_USER and KEYCLOAK_DB_USER must differ for the built-in database."
+  fi
+fi
+for name in KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET; do
+  secret=$(value "$name")
+  [ "${#secret}" -ge 32 ] || problem "$name must have at least 32 characters: openssl rand -hex 32"
+done
+stop_if_failed
 
 connect APP_DB
 connect KEYCLOAK_DB

@@ -12,7 +12,7 @@
 # KEYCLOAK_DB_HOST). COMPOSE_PROFILES in .env starts the container and its
 # db-init jobs only for the databases that use them.
 #
-# Start order: db-check -> db (healthy) -> db-init, keycloak-db-init ->
+# Start order: db-check -> db (healthy) -> db-init, keycloak-db-init -> db-ready ->
 # web-migrate, keycloak (healthy) -> keycloak-setup -> api (healthy) -> web
 #
 # Containers run with TZ=UTC. There is no company time zone: timestamps are
@@ -23,7 +23,7 @@ x-app-db: &app-db
   APP_DB_PORT: ${APP_DB_PORT:-5432}
   APP_DB_NAME: &app-db-name ${APP_DB_NAME:-app}
   APP_DB_USER: &app-db-user ${APP_DB_USER:-app}
-  APP_DB_PASSWORD: &app-db-password ${APP_DB_PASSWORD:?Set it in .env, e.g. to the output of openssl rand -hex 32}
+  APP_DB_PASSWORD: &app-db-password "${APP_DB_PASSWORD:?Set it in .env. Upgrading from v1.0.x? Old name (old default) and new name: DB_USER (hruser) is POSTGRES_USER, DB_PASS is POSTGRES_PASSWORD, WEB_DB_USER (hr_web_app) is APP_DB_USER, WEB_DB_PASS is APP_DB_PASSWORD, WEB_DB_NAME (hr_web) is APP_DB_NAME. See section 5 of docs/platform/deployment.md}"
   APP_DB_SSLMODE: ${APP_DB_SSLMODE:-prefer}
   APP_DB_SSL_CA: ${APP_DB_SSL_CA:+/run/app-db-ca.pem}
 
@@ -39,7 +39,7 @@ x-keycloak-db: &keycloak-db
   KEYCLOAK_DB_PORT: ${KEYCLOAK_DB_PORT:-5432}
   KEYCLOAK_DB_NAME: &keycloak-db-name ${KEYCLOAK_DB_NAME:-keycloak}
   KEYCLOAK_DB_USER: &keycloak-db-user ${KEYCLOAK_DB_USER:-keycloak}
-  KEYCLOAK_DB_PASSWORD: &keycloak-db-password ${KEYCLOAK_DB_PASSWORD:?Set it in .env, e.g. to the output of openssl rand -hex 32}
+  KEYCLOAK_DB_PASSWORD: &keycloak-db-password ${KEYCLOAK_DB_PASSWORD:?Set it in .env, e.g. to the output of openssl rand -hex 32. Upgrading from v1.0.x? See section 5 of docs/platform/deployment.md}
   KEYCLOAK_DB_SSLMODE: ${KEYCLOAK_DB_SSLMODE:-prefer}
   KEYCLOAK_DB_SSL_CA: ${KEYCLOAK_DB_SSL_CA:+/run/keycloak-db-ca.pem}
 
@@ -56,13 +56,11 @@ services:
     image: postgres:16-alpine
     environment:
       <<: [*app-db, *keycloak-db]
-      # Here only, so that it is shown once for a .env from v1.0.x.
-      APP_DB_PASSWORD: "${APP_DB_PASSWORD:?Set it in .env. Upgrading from v1.0.x? Old name (old default) and new name: DB_USER (hruser) is POSTGRES_USER, DB_PASS is POSTGRES_PASSWORD, WEB_DB_USER (hr_web_app) is APP_DB_USER, WEB_DB_PASS is APP_DB_PASSWORD, WEB_DB_NAME (hr_web) is APP_DB_NAME. See Upgrade from v1.0.x in docs/platform/deployment.md}"
       POSTGRES_USER: &postgres-user ${POSTGRES_USER:-postgres}
       # Only whether it is there.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:+set}
-      KEYCLOAK_SETUP_SECRET: &setup-secret ${KEYCLOAK_SETUP_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32}
-      KEYCLOAK_CLIENT_SECRET: &client-secret ${KEYCLOAK_CLIENT_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32}
+      KEYCLOAK_SETUP_SECRET: &setup-secret ${KEYCLOAK_SETUP_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32. Upgrading from v1.0.x? See section 5 of docs/platform/deployment.md}
+      KEYCLOAK_CLIENT_SECRET: &client-secret ${KEYCLOAK_CLIENT_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32. Upgrading from v1.0.x? See section 5 of docs/platform/deployment.md}
       COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
     volumes:
       - ./docker/postgres:/scripts:ro
@@ -129,6 +127,31 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # The way on for the app and Keycloak. Compose ignores a failed job that may be
+  # switched off, so this signs in to the built-in database once more.
+  db-ready:
+    image: postgres:16-alpine
+    environment:
+      <<: [*app-db, *keycloak-db]
+    volumes:
+      - ./docker/postgres:/scripts:ro
+    entrypoint: ["sh", "/scripts/check-settings.sh", "built-in"]
+    command: []
+    depends_on:
+      db-check:
+        condition: service_completed_successfully
+      db-init:
+        condition: service_completed_successfully
+        required: false
+      keycloak-db-init:
+        condition: service_completed_successfully
+        required: false
+    restart: "no"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   # Applies Prisma migrations (`prisma migrate deploy`) then exits.
   web-migrate:
     build:
@@ -141,11 +164,8 @@ services:
       TZ: UTC
     volumes: [*app-db-ca]
     depends_on:
-      db-check:
+      db-ready:
         condition: service_completed_successfully
-      db-init:
-        condition: service_completed_successfully
-        required: false
     restart: "no"
     mem_limit: 512m
 
@@ -269,11 +289,8 @@ services:
       KC_HOSTNAME: *keycloak-url
     volumes: [*keycloak-db-ca]
     depends_on:
-      db-check:
+      db-ready:
         condition: service_completed_successfully
-      keycloak-db-init:
-        condition: service_completed_successfully
-        required: false
     restart: unless-stopped
     mem_limit: 2g
     cap_drop: [ALL]

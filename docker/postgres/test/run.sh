@@ -187,10 +187,15 @@ modes -e PYTHONPATH=/app import-users python /test/modes.py
 step "Upgrade from v1.0.x"
 compose --profile "*" stop --timeout 5 >/dev/null 2>&1
 project=$project-upgrade
-printf 'DB_USER=hruser\nDB_PASS=old-admin\nWEB_DB_PASS=old-app\nBETTER_AUTH_SECRET=x\n' >"$work/old.env"
-env_file=$work/old.env
-if message=$(compose config 2>&1 >/dev/null); then fail "an unchanged .env of v1.0.x is accepted"; fi
-case $message in *"WEB_DB_PASS is APP_DB_PASSWORD"*) pass "an unchanged .env is refused with the new names" ;; *) fail "$message" ;; esac
+names_the_change() { # MESSAGE LINE...
+  printf '%s\n' DB_USER=hruser DB_PASS=old-admin WEB_DB_PASS=old-app BETTER_AUTH_SECRET=x "${@:2}" >"$work/old.env"
+  env_file=$work/old.env
+  if message=$(compose config 2>&1 >/dev/null); then fail "a .env of v1.0.x is accepted"; fi
+  case $message in *"$1"*) pass "a .env of v1.0.x is refused: $1" ;; *) fail "$message" ;; esac
+}
+# Some versions of Compose name only the first missing setting.
+names_the_change "Upgrading from v1.0.x?"
+names_the_change "WEB_DB_PASS is APP_DB_PASSWORD" KEYCLOAK_DB_PASSWORD=x "${secrets[@]}"
 
 old_names=(POSTGRES_USER=hruser POSTGRES_PASSWORD=old-admin APP_DB_USER=hr_web_app APP_DB_NAME=hr_web APP_DB_PASSWORD=old-app)
 write_env "$work/mapped.env" "${secrets[@]}" "${built_in_keycloak[@]}" "${old_names[@]}"
@@ -213,7 +218,11 @@ keeps() { # MESSAGE LINE...
 }
 keeps "Set APP_DB_NAME=hr_web and APP_DB_USER=hr_web_app" APP_DB_NAME=app APP_DB_USER=app
 keeps "set APP_DB_USER=hr_web_app" APP_DB_USER=app
+env_file=$work/wrong.env
+if output=$(compose run --rm -T web-migrate 2>&1); then fail "the migrations ran after a failed db-init"; fi
+case $output in *'"db-ready" didn'*) pass "a failed db-init stops the start" ;; *) fail "$output" ;; esac
 keeps "called DB_USER (default hruser) and DB_PASS" POSTGRES_USER=postgres
+env_file=$work/mapped.env
 compose run --rm -T db-init
 compose run --rm -T web-migrate >/dev/null
 [ "$(built_in hruser hr_web "SELECT name FROM departments")" = Kept ] || fail "the data is gone"
