@@ -1,0 +1,255 @@
+/* The app's look on Keycloak's login pages. Colours and radius are copied from
+   web/src/app/globals.css: change them there first, then here. Follows the
+   system's light or dark setting, like the app's default. */
+
+:root {
+  --hr-background: oklch(0.976 0.004 253);
+  --hr-foreground: oklch(0.2 0.02 260);
+  --hr-card: oklch(1 0 0);
+  --hr-card-border: oklch(0.2 0.02 260 / 10%);
+  --hr-primary: oklch(0.47 0.17 262);
+  --hr-primary-hover: oklch(0.41 0.17 262);
+  --hr-primary-foreground: oklch(0.99 0 0);
+  --hr-secondary: oklch(0.96 0.006 255);
+  --hr-muted-foreground: oklch(0.48 0.02 260);
+  --hr-destructive: oklch(0.53 0.2 27);
+  /* Darker than the app's, for 3:1 contrast against the card. */
+  --hr-input: oklch(0.62 0.02 255);
+  --hr-ring: oklch(0.55 0.17 262);
+  --hr-radius: 0.625rem;
+  --hr-logo: url("../img/logo-light.svg");
+}
+
+:root.pf-v5-theme-dark {
+  --hr-background: oklch(0.17 0.012 260);
+  --hr-foreground: oklch(0.96 0.005 255);
+  --hr-card: oklch(0.21 0.014 260);
+  --hr-card-border: oklch(1 0 0 / 11%);
+  --hr-primary: oklch(0.72 0.13 262);
+  --hr-primary-hover: oklch(0.78 0.11 262);
+  --hr-primary-foreground: oklch(0.18 0.03 262);
+  --hr-secondary: oklch(0.27 0.014 260);
+  --hr-muted-foreground: oklch(0.74 0.015 260);
+  --hr-destructive: oklch(0.72 0.17 22);
+  --hr-input: oklch(0.56 0.02 260);
+  --hr-ring: oklch(0.68 0.13 262);
+  --hr-logo: url("../img/logo-dark.svg");
+}
+
+/* PatternFly's own variables, so that parts not listed below follow too. */
+:root,
+:root.pf-v5-theme-dark {
+  --pf-v5-global--FontFamily--text: Geist, ui-sans-serif, system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: Geist, ui-sans-serif, system-ui, sans-serif;
+  --pf-v5-global--Color--100: var(--hr-foreground);
+  --pf-v5-global--Color--200: var(--hr-muted-foreground);
+  --pf-v5-global--BackgroundColor--100: var(--hr-card);
+  --pf-v5-global--primary-color--100: var(--hr-primary);
+  --pf-v5-global--primary-color--200: var(--hr-primary-hover);
+  --pf-v5-global--link--Color: var(--hr-primary);
+  --pf-v5-global--link--Color--hover: var(--hr-primary-hover);
+  --pf-v5-global--danger-color--100: var(--hr-destructive);
+}
+
+/* --- page ----------------------------------------------------------------- */
+
+.login-pf body {
+  background: var(--hr-background);
+  color: var(--hr-foreground);
+}
+
+.pf-v5-c-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 2.5rem 1rem;
+}
+
+.pf-v5-c-login .pf-v5-c-login__container {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 24rem;
+  padding: 0;
+}
+
+.pf-v5-c-login .pf-v5-c-login__header {
+  margin: 0;
+  padding: 0;
+}
+
+#kc-header-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--hr-foreground) !important;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.5;
+  text-transform: none;
+}
+
+#kc-header-wrapper::before {
+  width: 1.75rem;
+  height: 1.75rem;
+  background: var(--hr-logo) center / contain no-repeat;
+  content: "";
+}
+
+/* --- card ----------------------------------------------------------------- */
+
+.pf-v5-c-login .pf-v5-c-login__main {
+  width: 100%;
+  margin: 0;
+  padding: 1rem 0;
+  border: 1px solid var(--hr-card-border);
+  border-radius: calc(var(--hr-radius) * 1.4);
+  background: var(--hr-card);
+  box-shadow: none;
+}
+
+.pf-v5-c-login .pf-v5-c-login__main-header {
+  padding: 0 1rem 1rem;
+  border-top: 0;
+}
+
+.pf-v5-c-login .pf-v5-c-login__main-body {
+  padding: 0 1rem;
+}
+
+.pf-v5-c-login .pf-v5-c-login__main-footer {
+  padding: 0;
+}
+
+#kc-page-title {
+  color: var(--hr-foreground);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.375;
+}
+
+/* --- form ----------------------------------------------------------------- */
+
+.pf-v5-c-form {
+  gap: 1.25rem;
+}
+
+.pf-v5-c-form__label-text {
+  font-weight: 500;
+}
+
+.pf-v5-c-form-control,
+.pf-v5-c-button.pf-m-control {
+  border: 1px solid var(--hr-input);
+  border-radius: calc(var(--hr-radius) * 0.8);
+  background: transparent;
+  color: var(--hr-foreground);
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after,
+.pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.pf-v5-c-form-control > input {
+  min-height: 2.375rem;
+  outline: 0;
+  color: var(--hr-foreground);
+}
+
+.pf-v5-c-input-group {
+  gap: 0.5rem;
+}
+
+.pf-v5-c-input-group__item {
+  margin: 0;
+}
+
+.pf-v5-c-button.pf-m-control {
+  min-width: 2.5rem;
+  height: 100%;
+  padding: 0 0.625rem;
+}
+
+.pf-v5-c-form-control.pf-m-error {
+  border-color: var(--hr-destructive);
+}
+
+.pf-v5-c-form .pf-m-error .pf-v5-c-helper-text__item-text,
+.kc-feedback-text.pf-m-error {
+  color: var(--hr-destructive);
+}
+
+.pf-v5-c-check__input {
+  accent-color: var(--hr-primary);
+}
+
+/* --- buttons and links ---------------------------------------------------- */
+
+.pf-v5-c-button.pf-m-primary,
+.pf-v5-c-button.pf-m-secondary {
+  min-height: 2.5rem;
+  border-radius: var(--hr-radius);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background: var(--hr-primary);
+  color: var(--hr-primary-foreground);
+}
+
+.pf-v5-c-button.pf-m-primary:hover {
+  background: var(--hr-primary-hover);
+}
+
+.pf-v5-c-button.pf-m-secondary {
+  background: var(--hr-secondary);
+  color: var(--hr-foreground);
+}
+
+.pf-v5-c-button.pf-m-secondary::after {
+  border: 0;
+}
+
+.pf-v5-c-login a:not(.pf-v5-c-button) {
+  color: var(--hr-primary);
+  text-decoration: underline;
+}
+
+.pf-v5-c-form-control:focus-within,
+.pf-v5-c-button:focus-visible,
+.pf-v5-c-check__input:focus-visible,
+.pf-v5-c-login a:focus-visible {
+  outline: 2px solid var(--hr-ring);
+  outline-offset: 2px;
+}
+
+/* --- messages ------------------------------------------------------------- */
+
+.pf-v5-c-alert.pf-m-inline {
+  border: 1px solid var(--hr-card-border);
+  border-radius: var(--hr-radius);
+  background: var(--hr-secondary);
+}
+
+.pf-v5-c-alert .pf-v5-c-alert__title {
+  color: var(--hr-foreground);
+  font-weight: 400;
+}
+
+.pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__icon {
+  color: var(--hr-destructive);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
