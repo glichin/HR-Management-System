@@ -17,7 +17,6 @@ function session(overrides: Partial<Session["user"]> = {}): Session {
       username: "jane",
       displayName: "Jane Doe",
       role: Role.EMPLOYEE,
-      mustChangePassword: false,
       ...overrides,
     },
     expires: new Date(0).toISOString(),
@@ -26,40 +25,19 @@ function session(overrides: Partial<Session["user"]> = {}): Session {
 
 describe("checkAccess", () => {
   it("unauthenticated without a session", () => {
-    expect(checkAccess(null, null, undefined)).toBe("unauthenticated");
-    expect(checkAccess(null, [Role.HR_ADMIN], undefined)).toBe(
-      "unauthenticated",
-    );
+    expect(checkAccess(null, null)).toBe("unauthenticated");
+    expect(checkAccess(null, [Role.HR_ADMIN])).toBe("unauthenticated");
   });
   it("role matching", () => {
-    expect(checkAccess(session(), null, undefined)).toBe("ok");
-    expect(checkAccess(session(), [Role.EMPLOYEE], undefined)).toBe("ok");
-    expect(checkAccess(session(), [Role.HR_ADMIN], undefined)).toBe(
-      "forbidden",
-    );
+    expect(checkAccess(session(), null)).toBe("ok");
+    expect(checkAccess(session(), [Role.EMPLOYEE])).toBe("ok");
+    expect(checkAccess(session(), [Role.HR_ADMIN])).toBe("forbidden");
     expect(
-      checkAccess(
-        session({ role: Role.HR_ADMIN }),
-        [Role.HR_ADMIN, Role.EMPLOYEE],
-        undefined,
-      ),
+      checkAccess(session({ role: Role.HR_ADMIN }), [
+        Role.HR_ADMIN,
+        Role.EMPLOYEE,
+      ]),
     ).toBe("ok");
-  });
-  it("forced password change blocks everything unless allowed, before the role check", () => {
-    const s = session({ mustChangePassword: true, role: Role.HR_ADMIN });
-    expect(checkAccess(s, null, undefined)).toBe("must-change-password");
-    expect(checkAccess(s, [Role.HR_ADMIN], undefined)).toBe(
-      "must-change-password",
-    );
-    expect(checkAccess(s, [Role.EMPLOYEE], undefined)).toBe(
-      "must-change-password",
-    );
-    expect(checkAccess(s, null, { allowPendingPasswordChange: true })).toBe(
-      "ok",
-    );
-    expect(
-      checkAccess(s, [Role.EMPLOYEE], { allowPendingPasswordChange: true }),
-    ).toBe("forbidden");
   });
 });
 

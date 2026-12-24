@@ -21,7 +21,6 @@ const hrSession: Session = {
     username: "admin",
     displayName: "Admin User",
     role: Role.HR_ADMIN,
-    mustChangePassword: false,
   },
   expires: "2026-11-24T00:00:00.000Z",
 };
@@ -44,22 +43,18 @@ class FakeAuthError extends Error {
 }
 
 function fakeAuth(session: Session | null) {
-  const check = (roles: readonly string[] | null, opts?: RequireOptions) => {
+  const check = (roles: readonly string[] | null) => {
     if (!session) throw new FakeAuthError("UNAUTHENTICATED");
-    if (session.user.mustChangePassword && !opts?.allowPendingPasswordChange) {
-      throw new FakeAuthError("FORBIDDEN");
-    }
     if (roles && !roles.includes(session.user.role)) {
       throw new FakeAuthError("FORBIDDEN");
     }
     return session;
   };
   const auth = {
-    requireRole: vi.fn(
-      async (role: Role | readonly Role[], opts?: RequireOptions) =>
-        check(Array.isArray(role) ? role : [role as Role], opts),
+    requireRole: vi.fn<AuthGate["requireRole"]>(async (role) =>
+        check(Array.isArray(role) ? role : [role as Role]),
     ),
-    requireSession: vi.fn(async (opts?: RequireOptions) => check(null, opts)),
+    requireSession: vi.fn<AuthGate["requireSession"]>(async () => check(null)),
   } satisfies AuthGate;
   return auth;
 }
@@ -268,32 +263,6 @@ describe("defineAction roles and options", () => {
     expect(await action()).toEqual({ ok: true, data: "ok" });
     expect(auth.requireSession).toHaveBeenCalledWith({ onFail: "throw" });
     expect(auth.requireRole).not.toHaveBeenCalled();
-  });
-
-  it("mustChangePassword users are blocked unless allowPendingPasswordChange", async () => {
-    const pending: Session = {
-      ...employeeSession,
-      user: { ...employeeSession.user, mustChangePassword: true },
-    };
-    const auth = fakeAuth(pending);
-    const define = createDefineAction({ auth });
-    const blocked = define({
-      role: "ANY",
-      schema: noInputSchema,
-      handler: async () => "ran",
-    });
-    const allowed = define({
-      role: "ANY",
-      schema: noInputSchema,
-      allowPendingPasswordChange: true,
-      handler: async () => "ran",
-    });
-    expect(await blocked()).toMatchObject({ error: { code: "FORBIDDEN" } });
-    expect(await allowed()).toEqual({ ok: true, data: "ran" });
-    expect(auth.requireSession).toHaveBeenLastCalledWith({
-      onFail: "throw",
-      allowPendingPasswordChange: true,
-    });
   });
 
   it.each([[[]], ["ADMIN"], [["HR_ADMIN", "nope"]]])(

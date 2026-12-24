@@ -1,22 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { prisma } from "@/auth/db";
-import { hashPassword } from "@/auth/password";
-import { handleAuthRequest } from "@/auth/route-handler";
+import { SESSION_COOKIE } from "@/auth/paths";
 
 export { prisma };
 
-export const BASE_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
-
 export async function resetDb(): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "sessions", "accounts", "verifications", "users", "leave_requests", "appraisals", "audit_logs", "employees" RESTART IDENTITY CASCADE',
+    'TRUNCATE "app_sessions", "identity_jobs", "users", "leave_requests", "appraisals", "audit_logs", "employees" RESTART IDENTITY CASCADE',
   );
-}
-
-let ipCounter = 0;
-export function freshIp(): string {
-  ipCounter += 1;
-  return `198.51.${Math.floor(ipCounter / 250)}.${(ipCounter % 250) + 1}`;
 }
 
 export async function createEmployee(
@@ -40,8 +31,6 @@ export async function createEmployee(
 
 export async function createUser(opts: {
   username: string;
-  password?: string;
-  format?: "argon2id" | "none";
   role?: "HR_ADMIN" | "EMPLOYEE";
   employeeId?: number | null;
   mustChangePassword?: boolean;
@@ -61,65 +50,24 @@ export async function createUser(opts: {
       disabledAt: opts.disabled ? new Date() : null,
     },
   });
-  const format = opts.format ?? "argon2id";
-  if (format !== "none") {
-    const pw = opts.password ?? "password-123";
-    await prisma.account.create({
-      data: {
-        id: randomUUID(),
-        accountId: id,
-        providerId: "credential",
-        userId: id,
-        password: await hashPassword(pw),
-      },
-    });
-  }
   return id;
 }
 
-export interface SignInResult {
-  status: number;
-  body: Record<string, unknown>;
-  cookie: string;
-  setCookies: string[];
-}
-
-export async function signIn(
-  username: string,
-  password: string,
-  ip: string = freshIp(),
-): Promise<SignInResult> {
-  const res = await handleAuthRequest(
-    new Request(`${BASE_URL}/api/auth/sign-in/username`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        "x-forwarded-for": ip,
-      },
-      body: JSON.stringify({ username, password }),
-    }),
-  );
-  const setCookies = res.headers.getSetCookie();
-  const cookie = setCookies
-    .map((c) => c.split(";")[0]!)
-    .filter((c) => !c.endsWith("="))
-    .join("; ");
-  let body: Record<string, unknown> = {};
-  try {
-    body = (await res.json()) as Record<string, unknown>;
-  } catch {}
-  return { status: res.status, body, cookie, setCookies };
-}
-
-export function cookieHeaders(cookie: string): Headers {
-  return new Headers({ cookie, origin: BASE_URL });
-}
-
-export async function credentialHash(userId: string): Promise<string | null> {
-  const a = await prisma.account.findFirst({
-    where: { userId, providerId: "credential" },
-    select: { password: true },
+/** A session as the API stores it. Returns the browser's request headers. */
+export async function startSession(
+  userId: string,
+  createdAt = new Date(),
+): Promise<Headers> {
+  const token = randomBytes(32).toString("base64url");
+  await prisma.appSession.create({
+    data: {
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      userId,
+      keycloakSessionId: randomUUID(),
+      idToken: "sealed",
+      createdAt,
+      expiresAt: new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000),
+    },
   });
-  return a?.password ?? null;
+  return new Headers({ cookie: `theme=dark; ${SESSION_COOKIE}=${token}` });
 }

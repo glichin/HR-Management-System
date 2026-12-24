@@ -4,8 +4,8 @@ import { smtpSettings } from "./mailer";
 
 const base = {
   DATABASE_URL: "postgresql://u:p@localhost:5432/hr_web",
-  BETTER_AUTH_SECRET: "x".repeat(32),
   BETTER_AUTH_URL: "https://hr.example.com",
+  API_INTERNAL_URL: "http://api:8000",
 };
 
 const parse = (extra: Record<string, string | undefined>) =>

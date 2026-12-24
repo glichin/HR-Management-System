@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
 
   serverExternalPackages: ["@node-rs/argon2", "pg"],
 
+  // For requests that proxy.ts sends to the API. Next ends them after 30 s by
+  // default, and a CSV import may take 120 s.
+  experimental: { proxyTimeout: 130_000 },
+
   poweredByHeader: false,
 
   async headers() {

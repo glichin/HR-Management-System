@@ -1,4 +1,4 @@
-import type { ActionResult, Actor, EmployeeId, UserId } from "./common";
+import type { Actor, EmployeeId, UserId } from "./common";
 
 export const Role = {
   HR_ADMIN: "HR_ADMIN",
@@ -12,7 +12,6 @@ export interface SessionUser {
   username: string;
   displayName: string;
   role: Role;
-  mustChangePassword: boolean;
 }
 
 export interface Session {
@@ -30,7 +29,6 @@ export interface AuthErrorShape {
 
 export interface RequireOptions {
   onFail?: "throw" | "redirect";
-  allowPendingPasswordChange?: boolean;
 }
 
 export interface AuthApi {
@@ -55,14 +53,6 @@ export interface CreateLoginAccountInput {
   displayName: string;
   email?: string | null;
   role: Role;
-}
-
-export interface AuthUserAdditionalFields {
-  role: Role;
-  mustChangePassword: boolean;
-  employeeId: EmployeeId | null;
-  disabledAt: Date | null;
-  emailIsPlaceholder: boolean;
 }
 
 /**
@@ -90,27 +80,4 @@ export interface AccountAdminApi {
     userId: UserId,
     name: string,
   ): Promise<void>;
-}
-
-export interface SignInInput {
-  username: string;
-  password: string;
-}
-
-export interface ChangePasswordInput {
-  currentPassword: string;
-  newPassword: string;
-  confirmPassword: string;
-}
-
-export interface AuthClientApi {
-  signInWithUsername(
-    input: SignInInput,
-  ): Promise<ActionResult<{ redirectTo: string }>>;
-}
-
-export interface AuthActions {
-  signOut(): Promise<void>;
-
-  changePassword(input: ChangePasswordInput): Promise<ActionResult>;
 }

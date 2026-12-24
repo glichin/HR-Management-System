@@ -3,8 +3,11 @@
 # Forwarded headers: no `trusted_proxies` is configured, so Caddy DISCARDS
 # any client-supplied X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host
 # and sets them itself. X-Forwarded-For becomes exactly one entry: the
-# client's TCP peer address. Do not add `trusted_proxies` unless another
-# proxy or CDN sits in front of Caddy.
+# client's TCP peer address, which is also what the rate limit counts. Do not
+# add `trusted_proxies` unless another proxy or CDN sits in front of Caddy.
+{
+	order rate_limit before basic_auth
+}
 
 {$APP_DOMAIN} {
 	encode zstd gzip
@@ -12,11 +15,44 @@
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
-		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
 
-	reverse_proxy web:3000 {
-		health_uri /api/health
+	# Every POST to Keycloak counts: login form, password change and the token
+	# endpoint. All attempts count, not only failed ones. The API talks to
+	# Keycloak directly and is not limited.
+	rate_limit {
+		zone keycloak {
+			match {
+				method POST
+				path /auth/*
+			}
+			key {remote_host}
+			ipv6_prefix 64
+			events {$KEYCLOAK_RATE_LIMIT}
+			window {$KEYCLOAK_RATE_WINDOW}
+		}
+	}
+
+	# Only our realm and the theme files. The admin API, the master realm,
+	# health and metrics stay internal.
+	@keycloak path /auth/realms/hr/* /auth/resources/*
+	handle @keycloak {
+		reverse_proxy keycloak-proxy:8080
+	}
+	@closed path /auth /auth/*
+	handle @closed {
+		respond 404
+	}
+
+	handle {
+		header Referrer-Policy "strict-origin-when-cross-origin"
+		reverse_proxy web:3000 {
+			health_uri /api/health
+		}
+	}
+
+	handle_errors 429 {
+		respond "Too many sign-in attempts from your network. Please wait a minute and try again."
 	}
 }

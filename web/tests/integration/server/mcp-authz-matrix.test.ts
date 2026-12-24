@@ -815,23 +815,6 @@ describe("token lifecycle at the route", () => {
     expect((await r.POST(listReq(secrets.hrValid))).status).toBe(200);
   });
 
-  it("mustChangePassword is 403 for list and call, for an HR token too", async () => {
-    const r = route();
-    const { hr } = await seedWorld(r);
-    const secret = await token(r, hr, { access: "read_write", pii: true });
-    await db.user.update({
-      where: { id: hr.userId },
-      data: { mustChangePassword: true },
-    });
-    for (const req of [listReq(secret), callReq(secret, "list_all_leave")]) {
-      const res = await r.POST(req);
-      expect(res.status).toBe(403);
-      expect(await res.json()).toMatchObject({
-        error: "password_change_required",
-      });
-    }
-  });
-
   it("switching off (env or in-app) 404s every token; switching back on restores them", async () => {
     const on = route(true);
     const { hr, emp } = await seedWorld(on);

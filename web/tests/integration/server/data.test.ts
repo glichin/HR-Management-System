@@ -54,7 +54,6 @@ function routes(actor: Actor | null, service = dataService) {
             username: "x",
             displayName: "x",
             role: actor.role,
-            mustChangePassword: false,
           },
           expires: new Date(Date.now() + 60_000).toISOString(),
         } satisfies Session;

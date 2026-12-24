@@ -11,9 +11,11 @@ import {
   UserIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTransition } from "react";
+import { toast } from "sonner";
 
+import { changePasswordUrl, LOGIN_PATH, SIGN_OUT_PATH } from "@/auth/paths";
 import type { SessionUser } from "@/contracts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -39,19 +41,28 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase())
     .join("");
 
+/** The API answers with a redirect, which is not followed here. */
+async function signOut(): Promise<boolean> {
+  try {
+    const response = await fetch(SIGN_OUT_PATH, {
+      method: "POST",
+      redirect: "manual",
+    });
+    return response.type === "opaqueredirect";
+  } catch {
+    return false;
+  }
+}
+
 export function UserMenu({
   user,
-  restricted = false,
   mcpAvailable = false,
-  signOutAction,
 }: {
   user: Pick<SessionUser, "displayName" | "username" | "role">;
-  restricted?: boolean;
   /** MCP env gate (ADR-0010): shows the AI assistant access item. */
   mcpAvailable?: boolean;
-  signOutAction?: () => Promise<unknown>;
 }) {
-  const router = useRouter();
+  const pathname = usePathname();
   const [theme, setTheme] = useTheme();
   const [signingOut, startSignOut] = useTransition();
 
@@ -89,29 +100,26 @@ export function UserMenu({
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        {!restricted && (
-          <>
-            <DropdownMenuGroup>
-              <DropdownMenuItem render={<Link href="/profile" />}>
-                <UserIcon aria-hidden="true" />
-                Profile
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/change-password" />}>
-                <KeyRoundIcon aria-hidden="true" />
-                Change password
-              </DropdownMenuItem>
-              {mcpAvailable && (
-                <DropdownMenuItem
-                  render={<Link href="/profile/access-tokens" />}
-                >
-                  <BotIcon aria-hidden="true" />
-                  AI assistant access
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-          </>
-        )}
+        <DropdownMenuGroup>
+          <DropdownMenuItem render={<Link href="/profile" />}>
+            <UserIcon aria-hidden="true" />
+            Profile
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            // A plain link: it leaves the app for Keycloak's page.
+            render={<a href={changePasswordUrl(pathname)} />}
+          >
+            <KeyRoundIcon aria-hidden="true" />
+            Change password
+          </DropdownMenuItem>
+          {mcpAvailable && (
+            <DropdownMenuItem render={<Link href="/profile/access-tokens" />}>
+              <BotIcon aria-hidden="true" />
+              AI assistant access
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Theme</DropdownMenuLabel>
           <DropdownMenuRadioGroup
@@ -137,12 +145,11 @@ export function UserMenu({
           disabled={signingOut}
           onClick={() =>
             startSignOut(async () => {
-              try {
-                await signOutAction?.();
-              } finally {
-                router.replace("/login");
-                router.refresh();
+              if (!(await signOut())) {
+                toast.error("You are still signed in. Please try again.");
+                return;
               }
+              window.location.assign(LOGIN_PATH);
             })
           }
         >

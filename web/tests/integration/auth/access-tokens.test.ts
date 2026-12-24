@@ -276,7 +276,6 @@ describe("authenticateBearer / requireBearer", () => {
           username: "ann",
           displayName: "Ann Lee",
           role: "HR_ADMIN",
-          mustChangePassword: false,
         },
         expires: token.expiresAt,
       },
@@ -337,18 +336,9 @@ describe("authenticateBearer / requireBearer", () => {
     }
   });
 
-  it("mustChangePassword: FORBIDDEN until the password is changed", async () => {
+  it("mustChangePassword does not matter: Keycloak enforces the change", async () => {
     const ann = await createUser({ username: "ann", mustChangePassword: true });
     const { secret } = await accessTokens.createAccessToken(ann, input);
-    expect(await rejection(requireBearer(bearer(secret)))).toMatchObject({
-      name: "AuthError",
-      code: "FORBIDDEN",
-      message: "Change your password to continue.",
-    });
-    await prisma.user.update({
-      where: { id: ann },
-      data: { mustChangePassword: false },
-    });
     expect((await requireBearer(bearer(secret))).session.user.userId).toBe(ann);
   });
 

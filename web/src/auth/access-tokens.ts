@@ -426,15 +426,9 @@ async function authenticateBearer(
   };
 }
 
-export const PASSWORD_CHANGE_REQUIRED_MESSAGE =
-  "Change your password to continue.";
-
 async function requireBearer(headers: Headers): Promise<TokenSession> {
   const resolved = await authenticateBearer(headers);
   if (!resolved) throw new AuthError("UNAUTHENTICATED");
-  if (resolved.session.user.mustChangePassword) {
-    throw new AuthError("FORBIDDEN", PASSWORD_CHANGE_REQUIRED_MESSAGE);
-  }
   return resolved;
 }
 

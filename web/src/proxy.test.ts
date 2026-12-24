@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { config, proxy } from "./proxy";
 
-const SESSION = "better-auth.session_token=abc.def";
+const SESSION = "__Host-hr_session=abc";
 
 function req(path: string, opts: { cookie?: string; method?: string } = {}) {
   return new NextRequest(`http://localhost:3000${path}`, {
@@ -17,6 +17,8 @@ function location(res: Response): string | null {
   return l ? new URL(l).pathname + new URL(l).search : null;
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("proxy", () => {
   it("sends anonymous page requests to /login with a callbackUrl", () => {
     expect(location(proxy(req("/employees?page=2")))).toBe(
@@ -24,14 +26,44 @@ describe("proxy", () => {
     );
   });
 
-  it("lets public paths and API routes through without a session", () => {
-    for (const p of [
-      "/login",
-      "/api/auth/sign-in/username",
-      "/api/health",
-      "/api/anything",
-    ]) {
+  it("lets the login page and API routes through without a session", () => {
+    for (const p of ["/login", "/api/health", "/api/anything"]) {
       expect(location(proxy(req(p)))).toBeNull();
+    }
+  });
+
+  it("sends the sign-in routes to the API, with query and headers", () => {
+    vi.stubEnv("API_INTERNAL_URL", "http://api:8000");
+    for (const [path, method] of [
+      ["/api/auth/login?returnTo=%2Femployees", "GET"],
+      ["/api/auth/callback?state=a&code=b", "GET"],
+      ["/api/auth/change-password", "GET"],
+      ["/api/auth/logout", "POST"],
+      ["/api/auth/me", "GET"],
+    ] as const) {
+      const res = proxy(req(path, { method }));
+      expect(res.headers.get("x-middleware-rewrite")).toBe(
+        `http://api:8000${path}`,
+      );
+      // No header is replaced, so Origin and X-Forwarded-For arrive unchanged.
+      expect(res.headers.get("x-middleware-override-headers")).toBeNull();
+    }
+  });
+
+  it("never sends anything else under /api/auth to the API", () => {
+    vi.stubEnv("API_INTERNAL_URL", "http://api:8000");
+    for (const path of [
+      "/api/auth/backchannel-logout",
+      "/api/auth/backchannel-logout/",
+      "/api/auth/backchannel%2Dlogout",
+      "/api/auth//backchannel-logout",
+      "/api/auth/login/../backchannel-logout",
+      "/api/auth/me/backchannel-logout",
+      "/api/auth/LOGIN",
+      "/api/departments",
+    ]) {
+      const res = proxy(req(path, { method: "POST" }));
+      expect(res.headers.get("x-middleware-rewrite"), path).toBeNull();
     }
   });
 
@@ -41,14 +73,6 @@ describe("proxy", () => {
 
   it("lets signed-in users through", () => {
     expect(location(proxy(req("/dashboard", { cookie: SESSION })))).toBeNull();
-  });
-
-  it("forces /change-password while the hint cookie is set", () => {
-    const cookie = `${SESSION}; hr.must_change_password=1`;
-    expect(location(proxy(req("/dashboard", { cookie })))).toBe(
-      "/change-password",
-    );
-    expect(location(proxy(req("/change-password", { cookie })))).toBeNull();
   });
 
   it("overwrites a client-supplied x-hr-pathname", () => {
