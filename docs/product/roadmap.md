@@ -4,7 +4,7 @@
 
 **Change at approval:** the founder removed B4 (two-factor login for HR admins). It is out of the roadmap, and the B numbers below keep their original values, so there is no B4.
 
-Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26. Section 4.4 (Python backend) was added on 2026-12-22.
+Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26. Section 4.4 (Python backend) was added on 2026-12-22 and ordered before Bet 1 on 2026-12-23.
 
 **Summary:** We should not compete with Rippling or BambooHR on breadth. Our opening is a modern, light, self-hosted HR core for organisations of about 20 to 500 people. These are teams that want to own their employee data (EU and regulated buyers), that have staff without company email, or that are tired of per-seat SaaS pricing with seat minimums and paid tiers for SSO. Open-source alternatives are either dated (OrangeHRM) or ERP-heavy (Frappe HR, Odoo). Today the product is a clean, secure rebuild of a legacy app, but its one daily workflow, leave, has no balances, no managers and no holiday calendar. **Top recommendation: after the launch blockers, build a real leave engine with manager approvals.** It is the loop every evaluator tests first, and it is where the incumbents' reviews show specific, fixable complaints.
 
@@ -167,7 +167,7 @@ B4 (two-factor login) was removed by the founder and is not listed.
 - It is the **foundation for Bets 2 and 4**. Frontline staff mostly use HR software to request leave and read notices, and SSO only matters once managers are in the system.
 - It fits the codebase: the service and contract layers and the authz matrix make the new approval permissions safe to add.
 
-Suggested order: B1–B3, B5–B6 (B4 removed), then Bet 1, then Bet 2, then Bet 3, then Bet 4, with Bet 5 reviewed in Q2 2027 against transposition status.
+Suggested order: B1–B3, B5–B6 (B4 removed), then the Python backend move (4.4; founder, 2026-12-23), then Bet 1, then Bet 2, then Bet 3, then Bet 4, with Bet 5 reviewed in Q2 2027 against transposition status.
 
 ### 4.3 What NOT to build
 - **Payroll and tax filing.** It is country-specific, carries high liability, and Gusto, Deel and local providers own it. Offer a clean payroll export (CSV) instead.
@@ -179,15 +179,11 @@ Suggested order: B1–B3, B5–B6 (B4 removed), then Bet 1, then Bet 2, then Bet
 - **Engagement surveys, recognition or an intranet.** Crowded, and outside the core.
 
 ### 4.4 Platform: move the backend to Python
-**Founder decision, 2026-12-22:** the backend moves to Python. It is not ranked against the bets above yet.
+**Founder decision, 2026-12-22:** the backend moves to Python. **2026-12-23:** it is done before Bet 1, so the leave engine is not built twice. The founder's reasons are better AI support and developer friendliness. The Bet 1 design spec proceeds in parallel.
 
 Today the backend is TypeScript inside the Next.js app in `web/`: Prisma 7 on PostgreSQL, Better Auth, server actions, and the in-app `/api/mcp` server. Moving to Python means splitting the backend out of Next.js into its own service. That reverses the earlier call to keep one app with no separate API ([ADR-0001](../architecture/adr/0001-stack.md), [ADR-0010](../architecture/adr/0010-mcp-server.md)).
 
-Open questions for the founder:
-- Which Python framework?
-- When: before, after or alongside Bet 1?
-- Where does it rank against the bets in 4.1?
-- Migration approach: a full rewrite, or moving one area at a time behind an API?
+The proposed framework, auth, migration phases and remaining open questions are in [ADR-0013](../architecture/adr/0013-python-backend.md).
 
 ---
 
@@ -275,9 +271,10 @@ Revised order:
    - Engineering builds B1, B3, B5 and B6, plus the quick fixes U1 (remove the payroll placeholder card; launch blocker) and U7.
    - The designer delivers (a) the §5.1 audit as a prioritised backlog, (b) the **B2 import wizard spec**, (c) the **Bet 1 leave spec, including the IA and nav restructure and the employee self-service hub (U2, U3, U4, U5, U6)**.
 2. Engineering builds **B2** to spec. The designer moves on to the **Bet 3 first-run and setup spec** (U8, U12).
-3. Engineering builds **Bet 1**, the top recommendation, unchanged. The designer specs **Bet 2 frontline mode** (U11, QR onboarding).
-4. Engineering builds Bet 3, then Bet 2. Add an axe scan to Playwright (U10) alongside Bet 2.
-5. Bet 4 (light design), then Bet 5 (reviewed in Q2 2027).
+3. Engineering moves the backend to Python (4.4; founder, 2026-12-23). The Bet 1 design spec proceeds in parallel.
+4. Engineering builds **Bet 1**, the top recommendation, unchanged. The designer specs **Bet 2 frontline mode** (U11, QR onboarding).
+5. Engineering builds Bet 3, then Bet 2. Add an axe scan to Playwright (U10) alongside Bet 2.
+6. Bet 4 (light design), then Bet 5 (reviewed in Q2 2027).
 
 The only new launch blocker is **U1**. The top recommendation stays Bet 1, now with a design spec as its first step.
 
