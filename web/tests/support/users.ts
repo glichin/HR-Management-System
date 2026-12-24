@@ -8,7 +8,6 @@ export interface TestUser {
   firstName: string;
   lastName: string;
   mustChangePassword?: boolean;
-  disabled?: boolean;
 }
 
 const SEED_EMP_PASSWORD = "Employee#123";
@@ -57,7 +56,6 @@ export const users = {
     employeeId: 5,
     firstName: "Mary",
     lastName: "Jones",
-    disabled: true,
   }),
 
   nora: user({

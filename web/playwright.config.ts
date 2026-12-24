@@ -19,5 +19,18 @@ export default defineConfig({
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /keycloak-jobs/,
+    },
+    {
+      // Stops Keycloak, so nothing else may run then.
+      name: "keycloak-jobs",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /keycloak-jobs/,
+      dependencies: ["chromium"],
+    },
+  ],
 });

@@ -6,7 +6,7 @@ import pg from "pg";
 
 import { DATABASE_URL, DB_RESET } from "../env";
 import { QA_PASSWORD } from "../users";
-import { resetKeycloakUsers } from "./keycloak-users";
+import { recreateKeycloakUsers } from "./keycloak-users";
 
 const WEB_DIR = path.resolve(__dirname, "../../..");
 const LOCK_KEY = 72_026_117;
@@ -60,7 +60,7 @@ export async function resetDatabase(client?: pg.Client): Promise<void> {
     await truncateAll(c);
     runDataSeed();
     await loadQaFixtures(c);
-    await resetKeycloakUsers(c);
+    recreateKeycloakUsers();
   } finally {
     if (own) await c.end();
   }

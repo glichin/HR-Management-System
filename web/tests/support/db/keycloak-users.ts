@@ -1,72 +1,32 @@
-import type pg from "pg";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 
-import { KEYCLOAK_CLIENT_SECRET, KEYCLOAK_URL } from "../env";
-import { users, type TestUser } from "../users";
+const REPO = path.resolve(__dirname, "../../../..");
 
-const REALM_USERS = `${KEYCLOAK_URL}/admin/realms/hr/users`;
-
-async function request(url: string, init: RequestInit): Promise<Response> {
-  const res = await fetch(url, init);
-  if (!res.ok) {
-    throw new Error(`${init.method} ${url}: ${res.status} ${await res.text()}`);
-  }
-  return res;
-}
-
-/** The API's own service account, which may manage users and nothing else. */
-async function adminHeaders(): Promise<Record<string, string>> {
-  const res = await request(
-    `${KEYCLOAK_URL}/realms/hr/protocol/openid-connect/token`,
-    {
-      method: "POST",
-      body: new URLSearchParams({
-        grant_type: "client_credentials",
-        client_id: "hr-api",
-        client_secret: KEYCLOAK_CLIENT_SECRET,
-      }),
-    },
+/** Runs Docker Compose on the test stack (tests/compose.yml). */
+function compose(...args: string[]): string {
+  const files = ["-f", "docker-compose.yml", "-f", "web/tests/compose.yml"];
+  return execFileSync(
+    "docker",
+    ["compose", "--env-file", "web/tests/stack.env", ...files, ...args],
+    { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   );
-  const { access_token } = (await res.json()) as { access_token: string };
-  return {
-    authorization: `Bearer ${access_token}`,
-    "content-type": "application/json",
-  };
 }
 
-/**
- * Gives every test user a login in the test stack's Keycloak. Users left from
- * an earlier run are replaced, so passwords and lockouts start fresh.
- */
-export async function resetKeycloakUsers(client: pg.Client): Promise<void> {
-  const headers = await adminHeaders();
-  const existing = (await (
-    await request(`${REALM_USERS}?max=1000`, { method: "GET", headers })
-  ).json()) as { id: string }[];
-  for (const { id } of existing) {
-    await request(`${REALM_USERS}/${id}`, { method: "DELETE", headers });
-  }
+/** Gives every login in the database a fresh Keycloak user with its password. */
+export function recreateKeycloakUsers(): void {
+  compose("exec", "-T", "api", "python", "-m", "hr_api.dev_logins");
+}
 
-  for (const user of Object.values<TestUser>(users)) {
-    const res = await request(REALM_USERS, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        username: user.username,
-        enabled: !user.disabled,
-        credentials: [
-          {
-            type: "password",
-            value: user.password,
-            temporary: user.mustChangePassword ?? false,
-          },
-        ],
-      }),
-    });
-    const id = res.headers.get("location")?.split("/").pop();
-    const { rowCount } = await client.query(
-      "UPDATE users SET keycloak_user_id = $1 WHERE username = $2",
-      [id, user.username],
-    );
-    if (rowCount !== 1) throw new Error(`No user ${user.username}`);
-  }
+/** The job that every deploy runs. Returns its output. */
+export function importUsers(): string {
+  return compose("run", "--rm", "--no-deps", "-T", "import-users");
+}
+
+export function stopKeycloak(): void {
+  compose("stop", "keycloak");
+}
+
+export function startKeycloak(): void {
+  compose("up", "-d", "--no-deps", "--no-recreate", "--wait", "keycloak");
 }

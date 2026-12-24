@@ -35,7 +35,8 @@ All commands run from `web/`.
 - They run against the whole stack from `docker-compose.yml`: web, api, Keycloak and Postgres. `web/tests/compose.yml` adds a database port, and `web/tests/stack.env` holds ports and throwaway secrets.
 - Fixtures sign in through Keycloak's form without a page. The pages themselves are covered in `auth.spec.ts` and `password.spec.ts`.
 - `screenshots.spec.ts` takes pictures of the sign-in and change-password pages, light and dark, desktop and phone. CI uploads them as `sign-in-screenshots`.
-- `web/tests/support/db/reset.ts` truncates every table except `_prisma_migrations`, runs `prisma/seed.ts`, then loads `qa-fixtures.sql` and replaces all users in Keycloak. It refuses databases not named `*_test` or `*_it`. `E2E_DB_RESET=0` skips the reset.
+- `web/tests/support/db/reset.ts` truncates every table except `_prisma_migrations`, runs `prisma/seed.ts`, then loads `qa-fixtures.sql` and puts all logins into Keycloak (`hr_api.dev_logins`). It calls `docker compose`, so the tests run where the stack runs.
+- `keycloak-jobs.spec.ts` runs last and alone: it stops Keycloak, and it runs the import of v1.0.x logins. It refuses databases not named `*_test` or `*_it`. `E2E_DB_RESET=0` skips the reset.
 - Specs are parallel-safe: created records get unique names (`uid()`), and a test that changes a user changes that user's own fixture account. Every fixture account uses the password `QaPass#2026`.
 - `BETTER_AUTH_URL` must equal the browser origin, or the API refuses writes. Use `localhost`, not `127.0.0.1`, or the browser drops the session cookie.
 
