@@ -243,34 +243,24 @@ const DB_IMPORTS = [
   'import { Prisma } from "@/generated/prisma/client";',
   'import { Prisma } from "../generated/prisma/client";',
 ];
-const AUTH_IMPORTS = [
-  'import { betterAuth } from "better-auth";',
-  'import { toNextJsHandler } from "better-auth/next-js";',
-  'import { prismaAdapter } from "@better-auth/prisma-adapter";',
-];
 
 describe("import boundaries", () => {
   const cases = [
-    ["src/app/employees/page.tsx", false, false],
-    ["src/components/thing.tsx", false, false],
-    ["src/lib/validation/employee.ts", false, false],
-    ["src/server/employee/service.ts", true, false],
-    ["src/auth/config.ts", true, true],
-    ["src/app/api/auth/[...all]/route.ts", false, true],
-    ["tests/integration/employee.test.ts", true, false],
-    ["tests/e2e/login.spec.ts", false, false],
-    ["prisma/seed.ts", true, false],
+    ["src/app/employees/page.tsx", false],
+    ["src/components/thing.tsx", false],
+    ["src/lib/validation/employee.ts", false],
+    ["src/server/employee/service.ts", true],
+    ["src/auth/session.ts", true],
+    ["tests/integration/employee.test.ts", true],
+    ["tests/e2e/login.spec.ts", false],
+    ["prisma/seed.ts", true],
   ];
 
-  for (const [file, allowDb, allowAuth] of cases) {
-    it(`${file}: db ${allowDb ? "allowed" : "blocked"}, better-auth ${allowAuth ? "allowed" : "blocked"}`, async () => {
+  for (const [file, allowDb] of cases) {
+    it(`${file}: db ${allowDb ? "allowed" : "blocked"}`, async () => {
       for (const code of DB_IMPORTS) {
         const errs = await boundaryErrors(file, `${code}\nexport {};\n`);
         expect(errs.length > 0, `${file} :: ${code}`).toBe(!allowDb);
-      }
-      for (const code of AUTH_IMPORTS) {
-        const errs = await boundaryErrors(file, `${code}\nexport {};\n`);
-        expect(errs.length > 0, `${file} :: ${code}`).toBe(!allowAuth);
       }
     });
   }
@@ -286,7 +276,7 @@ describe("import boundaries", () => {
     expect(
       await boundaryErrors(
         file,
-        'export const m = () => import("better-auth/react");',
+        'export const m = () => import("@/server/db");',
       ),
     ).toContain("no-restricted-syntax");
     expect(
@@ -317,8 +307,7 @@ describe("MCP SDK import boundary (ADR-0010)", () => {
     ["src/app/api/mcp/route.ts", false],
     ["src/server/leave/service.ts", false],
     ["src/server/mcp-access/service.ts", false],
-    ["src/app/api/auth/[...all]/route.ts", false],
-    ["src/auth/config.ts", false],
+    ["src/auth/session.ts", false],
     ["src/app/(app)/profile/page.tsx", false],
     ["src/components/thing.tsx", false],
     ["tests/integration/mcp.test.ts", false],
@@ -349,12 +338,7 @@ describe("MCP SDK import boundary (ADR-0010)", () => {
     ).toEqual([]);
   });
 
-  it("keeps the db and better-auth bans inside the MCP folders", async () => {
-    for (const file of ["src/server/mcp/http.ts", "src/app/api/mcp/route.ts"]) {
-      expect(
-        await boundaryErrors(file, `${AUTH_IMPORTS[0]}\nexport {};\n`),
-      ).not.toEqual([]);
-    }
+  it("keeps the db ban inside the MCP route", async () => {
     expect(
       await boundaryErrors(
         "src/app/api/mcp/route.ts",

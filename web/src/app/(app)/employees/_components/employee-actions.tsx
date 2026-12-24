@@ -4,7 +4,7 @@ import { KeyRoundIcon, UserXIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import type { IssuedCredentials } from "@/contracts";
+import type { CredentialsResult, IssuedCredentials } from "@/contracts";
 import { ConfirmActionDialog } from "@/components/common/confirm-action-dialog";
 import { CredentialsPanel } from "@/components/common/credentials-panel";
 import {
@@ -91,6 +91,11 @@ export function LoginActions({
     heading: string;
   } | null>(null);
 
+  // Without credentials the refreshed page says that the login is not ready.
+  const show = ({ credentials }: CredentialsResult, heading: string) => {
+    if (credentials) setIssued({ credentials, heading });
+  };
+
   if (issued) {
     return (
       <div className="flex w-full flex-col gap-3">
@@ -114,9 +119,7 @@ export function LoginActions({
       <CreateLoginDialog
         employeeId={employeeId}
         name={name}
-        onCreated={(credentials) =>
-          setIssued({ credentials, heading: "Temporary login" })
-        }
+        onCreated={(result) => show(result, "Temporary login")}
       />
     );
   }
@@ -131,9 +134,7 @@ export function LoginActions({
       confirmLabel="Reset password"
       pendingLabel="Resetting…"
       onConfirm={() => resetEmployeePassword({ id: employeeId })}
-      onSuccess={(credentials) =>
-        setIssued({ credentials, heading: "New temporary password" })
-      }
+      onSuccess={(result) => show(result, "New temporary password")}
     />
   );
 }
@@ -145,7 +146,7 @@ function CreateLoginDialog({
 }: {
   employeeId: number;
   name: string;
-  onCreated: (credentials: IssuedCredentials) => void;
+  onCreated: (result: CredentialsResult) => void;
 }) {
   return (
     <AlertDialog>
@@ -161,7 +162,7 @@ function CreateLoginDialog({
             first time.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ActionForm<IssuedCredentials>
+        <ActionForm<CredentialsResult>
           aria-label="Create login"
           errorTitle="Could not create the login"
           schema={createEmployeeLoginActionSchema}

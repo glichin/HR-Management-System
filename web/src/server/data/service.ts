@@ -1,13 +1,13 @@
 import "server-only";
 
-import { Role, type AccountAdminApi } from "@/contracts/auth";
+import { Role } from "@/contracts/auth";
 import type { DataService } from "@/contracts/data";
 import {
   commitImportOptionsSchema,
   exportQuerySchema,
   importOptionsSchema,
 } from "@/lib/validation/data";
-import { accountAdmin as defaultAccountAdmin } from "../account-admin-seam";
+import { updateDisplayName } from "@/auth/display-name";
 import { recordDatasetEvent } from "../audit/record";
 import { db } from "../db";
 import { assertRole } from "../shared";
@@ -18,7 +18,7 @@ import { analyzeFile, loadImportFile } from "./import-rows";
 // CSV import and full data export, HR_ADMIN only (issue #32, ADR-0012).
 
 export function createDataService(
-  accounts: Pick<AccountAdminApi, "updateDisplayName"> = defaultAccountAdmin,
+  rename: typeof updateDisplayName = updateDisplayName,
 ): DataService {
   return {
     async analyzeImport(actor, file) {
@@ -40,7 +40,7 @@ export function createDataService(
         actor,
         { file: loadImportFile(file.bytes), options },
         expectedFingerprint,
-        accounts,
+        rename,
       );
     },
 

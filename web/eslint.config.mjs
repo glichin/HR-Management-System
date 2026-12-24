@@ -7,8 +7,6 @@ import serverActionsRule from "./eslint/rules/server-actions.mjs";
 
 const DB_MESSAGE =
   "Database access is only allowed in src/server/**, src/auth/** and tests/integration/** (ADR-0002). Call a service from '@/server/<domain>/...' instead.";
-const AUTH_MESSAGE =
-  "better-auth may only be imported in src/auth/** (and src/app/api/auth/**). Use the helpers exported from '@/auth/...' (ADR-0002).";
 
 const MCP_SDK_MESSAGE =
   "@modelcontextprotocol/sdk may only be imported in src/server/mcp/** (ADR-0010). Expose what you need from '@/server/mcp/...' instead.";
@@ -21,12 +19,11 @@ const DB_IMPORT_REGEXES = [
   "^@/generated/prisma(/.*)?$",
   "^(\\.{1,2}/)+(.*/)?generated/prisma(/.*)?$",
 ];
-const AUTH_IMPORT_REGEXES = ["^better-auth(/.*)?$", "^@better-auth/.+$"];
 const MCP_SDK_IMPORT_REGEXES = ["^@modelcontextprotocol/sdk(/.*)?$"];
 
 const toEsquery = (re) => re.replaceAll("/", "\\x2F");
 
-function boundaryRules({ db, auth, mcp = true }) {
+function boundaryRules({ db, mcp = true }) {
   const patterns = [];
   const syntax = [];
   const add = (regexes, message) => {
@@ -43,7 +40,6 @@ function boundaryRules({ db, auth, mcp = true }) {
     }
   };
   if (db) add(DB_IMPORT_REGEXES, DB_MESSAGE);
-  if (auth) add(AUTH_IMPORT_REGEXES, AUTH_MESSAGE);
   if (mcp) add(MCP_SDK_IMPORT_REGEXES, MCP_SDK_MESSAGE);
 
   return {
@@ -75,23 +71,19 @@ const eslintConfig = defineConfig([
 
   {
     files: ["**/*.{js,mjs,cjs,ts,mts,cts,tsx,jsx}"],
-    rules: boundaryRules({ db: true, auth: true }),
+    rules: boundaryRules({ db: true }),
   },
-  { files: ["src/server/**"], rules: boundaryRules({ db: false, auth: true }) },
+  { files: ["src/server/**"], rules: boundaryRules({ db: false }) },
   {
     files: ["src/server/mcp/**"],
-    rules: boundaryRules({ db: false, auth: true, mcp: false }),
+    rules: boundaryRules({ db: false, mcp: false }),
   },
-  { files: ["src/auth/**"], rules: boundaryRules({ db: false, auth: false }) },
-  {
-    files: ["src/app/api/auth/**"],
-    rules: boundaryRules({ db: true, auth: false }),
-  },
+  { files: ["src/auth/**"], rules: boundaryRules({ db: false }) },
   {
     files: ["tests/integration/**"],
-    rules: boundaryRules({ db: false, auth: true }),
+    rules: boundaryRules({ db: false }),
   },
-  { files: ["prisma/**"], rules: boundaryRules({ db: false, auth: true }) },
+  { files: ["prisma/**"], rules: boundaryRules({ db: false }) },
 
   prettier,
   globalIgnores([

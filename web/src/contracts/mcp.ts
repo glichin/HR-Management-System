@@ -226,9 +226,6 @@ export interface AccessTokenApi {
     id: AccessTokenId,
   ): Promise<{ userId: UserId; alreadyRevoked: boolean }>;
 
-  /** Revokes every token of a user, inside the caller's transaction. */
-  revokeAllAccessTokens<Tx>(tx: Tx, userId: UserId): Promise<number>;
-
   /**
    * Resolves a bearer token. Returns null for a missing, malformed, unknown,
    * expired or revoked token and for a pending or disabled login or a terminated

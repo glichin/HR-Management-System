@@ -4,7 +4,6 @@ import Link from "next/link";
 import { cn } from "cn";
 
 import { Role, requireRole } from "@/auth";
-import { toActor } from "@/server/action";
 import type { EmployeeStatusFilter } from "@/contracts";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader } from "@/components/common/page-header";
@@ -14,7 +13,9 @@ import {
 } from "@/components/common/status-badges";
 import { LocalTime } from "@/components/local-time";
 import { listEmployeesFilterSchema } from "@/lib/validation";
-import { employeeService } from "@/server/employee/service";
+import type { EmployeeListItem } from "@/contracts";
+import { callApi } from "@/server/api";
+import { listEmployees } from "@/generated/api";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -40,11 +41,12 @@ export default async function EmployeesPage({
   searchParams,
 }: PageProps<"/employees">) {
   const session = await requireRole(Role.HR_ADMIN, { onFail: "redirect" });
-  const actor = toActor(session);
   const { status } = listEmployeesFilterSchema.parse({
     status: (await searchParams).status,
   });
-  const employees = await employeeService.listEmployees(actor, { status });
+  const employees = await callApi<EmployeeListItem[]>((client) =>
+    listEmployees({ client, query: { status } }),
+  );
 
   return (
     <>

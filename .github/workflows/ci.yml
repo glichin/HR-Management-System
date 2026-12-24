@@ -155,6 +155,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: web
+          build-contexts: api-client=api/client/src
           target: runner
           push: false
           cache-from: type=gha,scope=web
@@ -163,6 +164,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: web
+          build-contexts: api-client=api/client/src
           target: migrator
           push: false
           cache-from: |

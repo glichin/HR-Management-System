@@ -151,47 +151,31 @@ export type CreateEmployeeLoginInput = Pick<CreateEmployeeInput, "username">;
 
 export type UpdateEmployeeInput = Omit<CreateEmployeeInput, "username">;
 
+/** Null credentials: the employee is saved, but the login is not ready yet. */
 export interface CreateEmployeeResult {
   employee: EmployeeDetail;
-  credentials: IssuedCredentials;
+  credentials: IssuedCredentials | null;
 }
 
+export interface CredentialsResult {
+  credentials: IssuedCredentials | null;
+}
+
+export type LoginState = "ACTIVE" | "PENDING";
+
+/** What HR sees. PENDING: no sign-in until HR resets the password. */
+export interface EmployeeRecord extends EmployeeDetail {
+  loginState: LoginState | null;
+}
+
+/** What the MCP tools read. Everything else is in the Python API. */
 export interface EmployeeService {
   listEmployees(
     actor: Actor,
     filter?: { status?: EmployeeStatusFilter },
   ): Promise<EmployeeListItem[]>;
 
-  listEmployeeOptions(actor: Actor): Promise<Option<EmployeeId>[]>;
-
   getEmployee(actor: Actor, id: EmployeeId): Promise<EmployeeDetail>;
 
   getMyProfile(actor: Actor): Promise<EmployeeDetail>;
-
-  getEmployeeFormOptions(actor: Actor): Promise<EmployeeFormOptions>;
-
-  createEmployee(
-    actor: Actor,
-    input: CreateEmployeeInput,
-  ): Promise<CreateEmployeeResult>;
-
-  updateEmployee(
-    actor: Actor,
-    id: EmployeeId,
-    input: UpdateEmployeeInput,
-  ): Promise<EmployeeDetail>;
-
-  terminateEmployee(actor: Actor, id: EmployeeId): Promise<EmployeeDetail>;
-
-  /** For an ACTIVE employee without a login, e.g. one added by CSV import. */
-  createEmployeeLogin(
-    actor: Actor,
-    id: EmployeeId,
-    input: CreateEmployeeLoginInput,
-  ): Promise<IssuedCredentials>;
-
-  resetEmployeePassword(
-    actor: Actor,
-    id: EmployeeId,
-  ): Promise<IssuedCredentials>;
 }

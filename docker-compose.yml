@@ -62,6 +62,7 @@ services:
   web-migrate:
     build:
       context: ./web
+      additional_contexts: &web-contexts { api-client: ./api/client/src }
       target: migrator
     image: hr-web-migrate:latest
     environment:
@@ -76,6 +77,7 @@ services:
   web:
     build:
       context: ./web
+      additional_contexts: *web-contexts
       target: runner
     image: hr-web:latest
     ports:

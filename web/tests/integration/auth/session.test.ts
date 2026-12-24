@@ -9,7 +9,8 @@ vi.mock("next/navigation", async (importOriginal) => ({
   },
 }));
 
-import { accountAdmin, requireRole, requireSession, Role } from "@/auth";
+import { requireRole, requireSession, Role } from "@/auth";
+import { updateDisplayName } from "@/auth/display-name";
 import { SESSION_COOKIE } from "@/auth/paths";
 import {
   createEmployee,
@@ -154,7 +155,7 @@ describe("updateDisplayName", () => {
     const userId = await createUser({ username: "jane" });
 
     await prisma.$transaction((tx) =>
-      accountAdmin.updateDisplayName(tx, null, userId, "  Jane   Smith "),
+      updateDisplayName(tx, null, userId, "  Jane   Smith "),
     );
     expect(
       await prisma.user.findUniqueOrThrow({
@@ -165,7 +166,7 @@ describe("updateDisplayName", () => {
 
     await expect(
       prisma.$transaction(async (tx) => {
-        await accountAdmin.updateDisplayName(tx, null, userId, "Rolled Back");
+        await updateDisplayName(tx, null, userId, "Rolled Back");
         throw new Error("caller failed later");
       }),
     ).rejects.toThrow("caller failed later");
@@ -175,13 +176,11 @@ describe("updateDisplayName", () => {
 
     await expect(
       prisma.$transaction((tx) =>
-        accountAdmin.updateDisplayName(tx, null, "no-such-user", "X"),
+        updateDisplayName(tx, null, "no-such-user", "X"),
       ),
     ).rejects.toMatchObject({ name: "ServiceError", code: "NOT_FOUND" });
     await expect(
-      prisma.$transaction((tx) =>
-        accountAdmin.updateDisplayName(tx, null, userId, "   "),
-      ),
+      prisma.$transaction((tx) => updateDisplayName(tx, null, userId, "   ")),
     ).rejects.toMatchObject({ code: "VALIDATION" });
   });
 });

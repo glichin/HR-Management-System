@@ -196,8 +196,8 @@ Platform reviews changes to `package.json` (see `.github/CODEOWNERS`).
 ## Docker
 
 ```bash
-docker build -t hr-web ./web                         # runtime image
-docker build -t hr-web-migrate --target migrator ./web
+docker build -t hr-web --build-context api-client=api/client/src ./web                         # runtime image
+docker build -t hr-web-migrate --build-context api-client=api/client/src --target migrator ./web
 docker compose up -d --build                         # from repo root: db + migrate + web on :3001
 ```
 

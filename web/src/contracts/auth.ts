@@ -55,29 +55,11 @@ export interface CreateLoginAccountInput {
   role: Role;
 }
 
-/**
- * Every method writes its audit entry through `tx`. `actor` is who made the
- * change; null means the system (the create-admin CLI).
- */
+/** For the create-admin CLI only. `actor` null means the system. */
 export interface AccountAdminApi {
   createLoginAccount<Tx>(
     tx: Tx,
     actor: Actor | null,
     input: CreateLoginAccountInput,
   ): Promise<{ userId: UserId; credentials: IssuedCredentials }>;
-
-  issueTemporaryPassword<Tx>(
-    tx: Tx,
-    actor: Actor | null,
-    userId: UserId,
-  ): Promise<IssuedCredentials>;
-
-  disableLogin<Tx>(tx: Tx, actor: Actor | null, userId: UserId): Promise<void>;
-
-  updateDisplayName<Tx>(
-    tx: Tx,
-    actor: Actor | null,
-    userId: UserId,
-    name: string,
-  ): Promise<void>;
 }

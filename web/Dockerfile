@@ -22,6 +22,9 @@ RUN --mount=type=cache,target=/root/.npm \
 # another large blob for CI to export to the GitHub Actions layer cache.
 FROM deps AS builder
 COPY . .
+# The generated client of the Python API, from outside this build context. See
+# additional_contexts in docker-compose.yml.
+COPY --from=api-client . ./src/generated/api/
 ENV SKIP_ENV_VALIDATION=1
 # .next/cache is a cache mount so it stays out of the exported builder layer.
 RUN --mount=type=cache,target=/app/.next/cache \
