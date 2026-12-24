@@ -19,7 +19,6 @@
 /docker-compose.yml             @hr/platform @hr/security
 /compose.dev.yml                @hr/platform
 /compose.prod.yml               @hr/platform @hr/security
-/compose.prod.keycloak.yml      @hr/platform @hr/security
 /docker/keycloak/               @hr/platform @hr/security
 /.env.example                   @hr/platform @hr/security
 /docs/platform/                 @hr/platform
@@ -64,7 +63,6 @@
 /web/src/components/            @hr/frontend
 /web/components.json            @hr/frontend
 # Carve-outs inside app/ (must come after /web/src/app/)
-/web/src/app/api/auth/          @hr/security
 /web/src/app/api/health/        @hr/platform
 
 # ---- QA ------------------------------------------------------------------

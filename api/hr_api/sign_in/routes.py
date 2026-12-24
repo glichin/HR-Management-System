@@ -59,6 +59,8 @@ def _redirect(url: str) -> RedirectResponse:
 
 
 def _start(sign_in: SignIn, return_to: str | None, extra: dict[str, str]) -> RedirectResponse:
+    if not sign_in.keycloak.is_available():
+        return _failure(sign_in, SignInFailure.UNAVAILABLE)
     response = _redirect("")
     url = sign_in.begin(response, safe_return_path(return_to), extra)
     response.headers["Location"] = url

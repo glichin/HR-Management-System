@@ -5,7 +5,6 @@ import { buildSync } from "esbuild";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { isArgon2idHash, verifyPassword } from "@/auth/password";
 import { createHrAdmin } from "@/server/employee/create-admin";
-import { signIn } from "../auth/helpers";
 import {
   db,
   makeEmployee,
@@ -58,7 +57,6 @@ describe("createHrAdmin", () => {
     });
     expect(isArgon2idHash(hash)).toBe(true);
     expect(await verifyPassword({ hash, password: PASSWORD })).toBe(true);
-    expect((await signIn("boss", PASSWORD)).status).toBe(200);
   });
 
   it("is idempotent: a second run changes nothing, not even the password", async () => {

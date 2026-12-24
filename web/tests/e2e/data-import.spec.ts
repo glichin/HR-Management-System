@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 
-import { BACKEND_TAG } from "../support/env";
 import { expect, test } from "../support/fixtures";
 import { expectHeading } from "../support/pages/common";
 
@@ -10,7 +9,7 @@ import { expectHeading } from "../support/pages/common";
 const run = () =>
   `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`.toUpperCase();
 
-test.describe("CSV import wizard", { tag: BACKEND_TAG }, () => {
+test.describe("CSV import wizard", () => {
   test("HR uploads, maps, sees an error row in the dry run, skips it and imports", async ({
     hr,
   }) => {
@@ -193,7 +192,7 @@ test.describe("CSV import wizard", { tag: BACKEND_TAG }, () => {
   });
 });
 
-test.describe("Data export", { tag: BACKEND_TAG }, () => {
+test.describe("Data export", () => {
   test("HR downloads the employee CSV and a full JSON export", async ({
     hr,
   }) => {

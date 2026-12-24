@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   applyForLeaveSchema,
-  changePasswordSchema,
   createAppraisalSchema,
   createDepartmentSchema,
   createEmployeeLoginActionSchema,
@@ -14,7 +13,6 @@ import {
   entityIdSchema,
   listEmployeesFilterSchema,
   noInputSchema,
-  signInSchema,
   updateEmployeeActionSchema,
   updateEmployeeSchema,
 } from "./index";
@@ -605,84 +603,6 @@ describe("createAppraisalSchema", () => {
     expect(errors.projectEnd).toEqual([
       "End date must be a valid date (YYYY-MM-DD)",
     ]);
-  });
-});
-
-describe("auth form schemas", () => {
-  it("signIn lower-cases the username and keeps the password as typed", () => {
-    expect(
-      signInSchema.parse({ username: "  ADMIN ", password: " Secret " }),
-    ).toEqual({ username: "admin", password: " Secret " });
-    const errors = errorsOf(signInSchema, { username: "", password: "" });
-    expect(errors.username).toEqual(["Please enter the username"]);
-    expect(errors.password).toEqual(["Please enter the password"]);
-  });
-
-  const validChange = {
-    currentPassword: "old-password",
-    newPassword: "new-password",
-    confirmPassword: "new-password",
-  };
-
-  it("changePassword accepts a valid change", () => {
-    expect(changePasswordSchema.parse(validChange)).toEqual(validChange);
-  });
-
-  it("rejects an empty new password", () => {
-    expect(
-      errorsOf(changePasswordSchema, {
-        ...validChange,
-        newPassword: "",
-        confirmPassword: "",
-      }).newPassword,
-    ).toEqual(["New password is required"]);
-  });
-
-  it("enforces 8..128 characters", () => {
-    expect(
-      errorsOf(changePasswordSchema, {
-        ...validChange,
-        newPassword: "short",
-        confirmPassword: "short",
-      }).newPassword,
-    ).toEqual(["New password must be at least 8 characters"]);
-    const long = "x".repeat(129);
-    expect(
-      errorsOf(changePasswordSchema, {
-        ...validChange,
-        newPassword: long,
-        confirmPassword: long,
-      }).newPassword,
-    ).toEqual(["New password must be at most 128 characters"]);
-  });
-
-  it("reports a mismatch on confirmPassword", () => {
-    expect(
-      errorsOf(changePasswordSchema, {
-        ...validChange,
-        confirmPassword: "different-1",
-      }).confirmPassword,
-    ).toEqual(["Passwords do not match"]);
-  });
-
-  it("rejects reusing the current password", () => {
-    expect(
-      errorsOf(changePasswordSchema, {
-        currentPassword: "same-password",
-        newPassword: "same-password",
-        confirmPassword: "same-password",
-      }).newPassword,
-    ).toEqual(["New password must be different from the current password"]);
-  });
-
-  it("does not trim passwords", () => {
-    expect(
-      changePasswordSchema.parse({
-        ...validChange,
-        newPassword: " spaced  pw ",
-        confirmPassword: " spaced  pw ",
-      }).newPassword,
-    ).toBe(" spaced  pw ");
   });
 });
 

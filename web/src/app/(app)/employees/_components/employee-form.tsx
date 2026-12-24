@@ -9,6 +9,7 @@ import {
   type EmployeeDetail,
   type EmployeeFormOptions,
 } from "@/contracts";
+import { LoginNotReady } from "@/components/common/login-not-ready";
 import { CredentialsPanel } from "@/components/common/credentials-panel";
 import {
   EMPLOYMENT_TYPE_LABELS,
@@ -48,7 +49,11 @@ export function EmployeeForm({
         <p role="status" className="text-sm font-medium text-success">
           Employee {created.employee.fullName} was added.
         </p>
-        <CredentialsPanel credentials={created.credentials} />
+        {created.credentials ? (
+          <CredentialsPanel credentials={created.credentials} />
+        ) : (
+          <LoginNotReady />
+        )}
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={`/employees/${created.employee.id}`}>
             View employee

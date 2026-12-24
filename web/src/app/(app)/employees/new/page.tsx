@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 
 import { Role, requireRole } from "@/auth";
-import { toActor } from "@/server/action";
 import { PageHeader } from "@/components/common/page-header";
 import { Card, CardContent } from "@/components/ui/card";
-import { employeeService } from "@/server/employee/service";
+import type { EmployeeFormOptions } from "@/contracts";
+import { callApi } from "@/server/api";
+import { getEmployeeFormOptions } from "@/generated/api";
 
 import { EmployeeForm } from "../_components/employee-form";
 
 export const metadata: Metadata = { title: "Add employee" };
 
 export default async function NewEmployeePage() {
-  const session = await requireRole(Role.HR_ADMIN, { onFail: "redirect" });
-  const actor = toActor(session);
-  const options = await employeeService.getEmployeeFormOptions(actor);
+  await requireRole(Role.HR_ADMIN, { onFail: "redirect" });
+  const options = await callApi<EmployeeFormOptions>((client) =>
+    getEmployeeFormOptions({ client }),
+  );
 
   return (
     <>

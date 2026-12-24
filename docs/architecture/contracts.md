@@ -17,6 +17,8 @@ TypeScript source of truth: [`web/src/contracts/`](../../web/src/contracts/). If
 
 ## Auth
 
+> **On `main` this section and the account functions are history.** Sign-in, sessions and logins moved to the Python API and Keycloak ([ADR-0013](adr/0013-python-backend.md)). What `web` still has: [`web/src/auth`](../../web/src/auth/README.md).
+
 Implemented by Security in `web/src/auth/` on **Better Auth** (Prisma adapter, database sessions, `username` plugin, `nextCookies`). Types: `contracts/auth.ts`. Nothing outside `web/src/auth/` imports `better-auth` (ADR-0004).
 
 ### Auth API (called by every action/page)

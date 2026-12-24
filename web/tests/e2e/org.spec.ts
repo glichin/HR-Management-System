@@ -1,4 +1,3 @@
-import { BACKEND_TAG } from "../support/env";
 import { expect, test } from "../support/fixtures";
 import type { App } from "../support/fixtures";
 import { expectFieldError } from "../support/pages/common";
@@ -35,7 +34,7 @@ for (const kind of kinds) {
       await expectFieldError(p.nameInput(), "Name is required");
     });
 
-    test.describe("journeys", { tag: BACKEND_TAG }, () => {
+    test.describe("journeys", () => {
       test("HR adds one: toast, listed, offered on the employee form", async ({
         hr,
       }) => {

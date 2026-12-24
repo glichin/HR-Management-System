@@ -96,7 +96,7 @@ describe("/api/mcp", () => {
     expect((await on.POST(req())).status).toBe(200);
   });
 
-  it("is 401 for unknown and revoked tokens, 403 when a password change is due", async () => {
+  it("is 401 for unknown and revoked tokens and while the login is pending", async () => {
     const { emp, on, empToken } = await setup();
     const unknown = await on.POST(
       call("hrm_pat_aaaaaaaa_" + "x".repeat(43), "get_my_profile", {}),
@@ -105,13 +105,16 @@ describe("/api/mcp", () => {
 
     await db.user.update({
       where: { id: emp.user.id },
-      data: { mustChangePassword: true },
+      data: { loginState: "PENDING" },
     });
     const pending = await on.POST(call(empToken.secret, "get_my_profile", {}));
-    expect(pending.status).toBe(403);
-    expect(((await pending.json()) as { error: string }).error).toBe(
-      "password_change_required",
-    );
+    expect(pending.status).toBe(401);
+    await db.user.update({
+      where: { id: emp.user.id },
+      data: { loginState: "ACTIVE" },
+    });
+    const ready = await on.POST(call(empToken.secret, "get_my_profile", {}));
+    expect(ready.status).toBe(200);
 
     await on.access.revokeMyAccessToken(emp.actor, empToken.token.id);
     const revoked = await on.POST(call(empToken.secret, "get_my_profile", {}));

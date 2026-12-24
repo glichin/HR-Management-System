@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { accessTokens, accountAdmin, requireBearer } from "@/auth";
+import { accessTokens, requireBearer } from "@/auth";
 import { hashAccessToken } from "@/auth/access-token-format";
 import {
   LAST_USED_INTERVAL_MS,
@@ -276,7 +276,6 @@ describe("authenticateBearer / requireBearer", () => {
           username: "ann",
           displayName: "Ann Lee",
           role: "HR_ADMIN",
-          mustChangePassword: false,
         },
         expires: token.expiresAt,
       },
@@ -337,18 +336,9 @@ describe("authenticateBearer / requireBearer", () => {
     }
   });
 
-  it("mustChangePassword: FORBIDDEN until the password is changed", async () => {
+  it("mustChangePassword does not matter: Keycloak enforces the change", async () => {
     const ann = await createUser({ username: "ann", mustChangePassword: true });
     const { secret } = await accessTokens.createAccessToken(ann, input);
-    expect(await rejection(requireBearer(bearer(secret)))).toMatchObject({
-      name: "AuthError",
-      code: "FORBIDDEN",
-      message: "Change your password to continue.",
-    });
-    await prisma.user.update({
-      where: { id: ann },
-      data: { mustChangePassword: false },
-    });
     expect((await requireBearer(bearer(secret))).session.user.userId).toBe(ann);
   });
 
@@ -392,36 +382,5 @@ describe("authenticateBearer / requireBearer", () => {
     await vi.waitFor(async () =>
       expect((await lastUsed())!.getTime()).toBeGreaterThan(stale.getTime()),
     );
-  });
-});
-
-describe("account admin revokes tokens", () => {
-  it("disableLogin and issueTemporaryPassword revoke every token, audited", async () => {
-    const hr = await createUser({ username: "hr", role: "HR_ADMIN" });
-    const ann = await createUser({ username: "ann" });
-    const bob = await createUser({ username: "bob" });
-    const a = await accessTokens.createAccessToken(ann, input);
-    const b1 = await accessTokens.createAccessToken(bob, input);
-    const b2 = await accessTokens.createAccessToken(bob, input);
-    const actor = { userId: hr, employeeId: null, role: "HR_ADMIN" as const };
-
-    await prisma.$transaction((tx) =>
-      accountAdmin.issueTemporaryPassword(tx, actor, bob),
-    );
-    await prisma.$transaction((tx) =>
-      accountAdmin.disableLogin(tx, actor, ann),
-    );
-
-    expect(await accessTokens.authenticateBearer(bearer(a.secret))).toBeNull();
-    for (const t of [b1, b2]) {
-      expect(
-        await accessTokens.authenticateBearer(bearer(t.secret)),
-      ).toBeNull();
-    }
-    const revokes = (await auditRows()).filter((r) => r.action === "REVOKE");
-    expect(revokes.map((r) => r.targetId).sort()).toEqual(
-      [a.token.id, b1.token.id, b2.token.id].sort(),
-    );
-    expect(revokes.every((r) => r.actorUserId === hr)).toBe(true);
   });
 });

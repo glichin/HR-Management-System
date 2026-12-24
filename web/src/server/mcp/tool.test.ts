@@ -348,7 +348,6 @@ describe("fromTokenSession", () => {
           username: "e",
           displayName: "E",
           role: "EMPLOYEE",
-          mustChangePassword: false,
         },
         expires: "2026-12-31T00:00:00.000Z",
       },

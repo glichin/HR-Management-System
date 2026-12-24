@@ -69,7 +69,6 @@ function tokenSession(role: Role, grant: McpTokenGrant): TokenSession {
         username: "ann",
         displayName: "Ann",
         role,
-        mustChangePassword: false,
       },
       expires: "2027-01-01T00:00:00.000Z",
     },
@@ -174,18 +173,6 @@ describe("gate order", () => {
     expect(await json(res)).toEqual({
       error: "invalid_token",
       error_description: MCP_HTTP_ERRORS.invalid_token,
-    });
-  });
-
-  it("403 password_change_required for mustChangePassword", async () => {
-    resolveBearer = async () => {
-      throw new FakeAuthError("FORBIDDEN");
-    };
-    const res = await handlers().POST(rpc("tools/list"));
-    expect(res.status).toBe(403);
-    expect(await json(res)).toEqual({
-      error: "password_change_required",
-      error_description: MCP_HTTP_ERRORS.password_change_required,
     });
   });
 

@@ -1,23 +1,27 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { expectFieldError, expectHeading, expectToast } from "./common";
+import { expectHeading } from "./common";
+
+/** Keycloak's pages, in our theme (docker/keycloak/theme). */
+const KEYCLOAK_PAGE = /\/auth\/realms\/hr\//;
 
 export class LoginPage {
   constructor(private readonly page: Page) {}
 
   username = (): Locator => this.page.getByLabel("Username");
-  password = (): Locator => this.page.getByLabel("Password");
-  submit = (): Locator =>
-    this.page.getByRole("button", { name: /^Sign(ing)? in/ });
+  password = (): Locator => this.page.getByLabel("Password", { exact: true });
+  submit = (): Locator => this.page.getByRole("button", { name: "Sign in" });
 
+  /** The app opens Keycloak's page by itself. */
   async goto(path = "/login") {
     await this.page.goto(path);
     await this.expectOnPage();
   }
 
   async expectOnPage() {
-    await expect(this.page).toHaveURL(/\/login(\?|$)/);
+    await expect(this.page).toHaveURL(KEYCLOAK_PAGE);
     await expectHeading(this.page, "Sign in");
+    await expect(this.username()).toBeVisible();
   }
 
   async signIn(username: string, password: string) {
@@ -27,57 +31,46 @@ export class LoginPage {
   }
 
   async expectError(text: string | RegExp) {
-    await expect(
-      this.page.getByRole("form", { name: "Sign in" }).getByRole("alert"),
-    ).toContainText(text);
+    await expect(this.page).toHaveURL(KEYCLOAK_PAGE);
+    await expect(this.page.getByText(text)).toBeVisible();
   }
 }
 
 export class ChangePasswordPage {
   constructor(private readonly page: Page) {}
 
-  form = (): Locator =>
-    this.page.getByRole("form", { name: "Change password" });
-  current = (): Locator => this.form().getByLabel(/current password/i);
-  next = (): Locator => this.form().getByLabel("New password", { exact: true });
-  confirm = (): Locator => this.form().getByLabel("Confirm new password");
+  current = (): Locator => this.page.getByLabel("Password", { exact: true });
+  next = (): Locator => this.page.getByLabel("New password", { exact: true });
+  confirm = (): Locator =>
+    this.page.getByLabel("Repeat new password", { exact: true });
 
-  async goto() {
-    await this.page.goto("/change-password");
+  /** Keycloak asks for the current password before a change. */
+  async confirmCurrent(password: string) {
+    await expect(this.page).toHaveURL(KEYCLOAK_PAGE);
+    await expect(this.next()).toHaveCount(0);
+    await this.current().fill(password);
+    await this.page.getByRole("button", { name: "Sign in" }).click();
   }
 
-  async expectNormal() {
-    await expectHeading(this.page, "Change password");
-  }
-
-  async expectForced() {
-    await expect(this.page).toHaveURL(/\/change-password$/);
+  async expectOnPage() {
+    await expect(this.page).toHaveURL(KEYCLOAK_PAGE);
     await expectHeading(this.page, "Choose a new password");
+    await expect(this.next()).toBeVisible();
+    // The API ends the other sessions, so Keycloak's checkbox is hidden.
     await expect(
-      this.page.getByText("You need to change your password to continue"),
+      this.page.getByText("You will be signed out on your other devices."),
     ).toBeVisible();
+    await expect(this.page.getByRole("checkbox")).toHaveCount(0);
   }
 
-  async change(current: string, next: string, confirm = next) {
-    await this.current().fill(current);
+  async change(next: string, confirm = next) {
     await this.next().fill(next);
     await this.confirm().fill(confirm);
-    await this.form().getByRole("button", { name: "Change password" }).click();
+    await this.page.getByRole("button", { name: "Save" }).click();
   }
 
-  async expectChanged() {
-    await expectToast(this.page, "Password changed");
-  }
-
-  async expectError(
-    field: "current" | "next" | "confirm",
-    message: string | RegExp,
-  ) {
-    const locator = {
-      current: this.current,
-      next: this.next,
-      confirm: this.confirm,
-    }[field]();
-    await expectFieldError(locator, message);
+  async expectError(text: string | RegExp) {
+    await expect(this.page).toHaveURL(KEYCLOAK_PAGE);
+    await expect(this.page.getByText(text).first()).toBeVisible();
   }
 }

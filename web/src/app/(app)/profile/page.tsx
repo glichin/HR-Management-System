@@ -2,26 +2,28 @@ import { BotIcon, KeyRoundIcon } from "lucide-react";
 import type { Metadata } from "next";
 
 import { requireSession } from "@/auth";
+import { changePasswordUrl } from "@/auth/paths";
 import { NotFoundState } from "@/components/common/not-found-state";
 import { PageHeader } from "@/components/common/page-header";
 import { EmployeeDetails } from "@/components/employees/employee-details";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { toActor } from "@/server/action";
-import { employeeService } from "@/server/employee/service";
+import type { EmployeeDetail } from "@/contracts";
+import { callApi } from "@/server/api";
+import { getMyProfile } from "@/generated/api";
 import { isServiceError } from "@/server/errors";
 import { isMcpEnvEnabled } from "@/env";
 
 export const metadata: Metadata = { title: "My profile" };
 
 export default async function ProfilePage() {
-  const session = await requireSession({ onFail: "redirect" });
-  const profile = await employeeService
-    .getMyProfile(toActor(session))
-    .catch((e: unknown) => {
-      if (isServiceError(e) && e.code === "NOT_FOUND") return null;
-      throw e;
-    });
+  await requireSession({ onFail: "redirect" });
+  const profile = await callApi<EmployeeDetail>((client) =>
+    getMyProfile({ client }),
+  ).catch((e: unknown) => {
+    if (isServiceError(e) && e.code === "NOT_FOUND") return null;
+    throw e;
+  });
 
   if (!profile) {
     return (
@@ -43,10 +45,14 @@ export default async function ProfilePage() {
         ]}
         actions={
           <>
-            <ButtonLink variant="outline" href="/change-password">
+            {/* Not a Link: it leaves the app for Keycloak's page. */}
+            <a
+              href={changePasswordUrl("/profile")}
+              className={buttonVariants({ variant: "outline" })}
+            >
               <KeyRoundIcon aria-hidden="true" />
               Change password
-            </ButtonLink>
+            </a>
             {isMcpEnvEnabled() && (
               <ButtonLink variant="outline" href="/profile/access-tokens">
                 <BotIcon aria-hidden="true" />

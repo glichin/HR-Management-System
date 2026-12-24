@@ -5,7 +5,6 @@ import {
   revokeAllAccessTokens,
   topUpActiveAccessTokens,
 } from "../support/db/access-tokens";
-import { BACKEND_TAG } from "../support/env";
 import { expect, test, users } from "../support/fixtures";
 import type { App } from "../support/fixtures";
 import { ConfirmDialog, expectToast, row } from "../support/pages/common";
@@ -57,7 +56,7 @@ function counter(page: Page) {
   return page.getByTestId("token-counter");
 }
 
-test.describe("AI assistant access", { tag: BACKEND_TAG }, () => {
+test.describe("AI assistant access", () => {
   test.describe.configure({ mode: "serial" });
 
   // Retries re-run the whole block: start John with no active tokens.

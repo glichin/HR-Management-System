@@ -43,7 +43,7 @@ interface FailureLimiter {
 export interface McpHttpDeps {
   /** Env gate AND in-app switch, read fresh per request (ADR-0010 section 2). */
   isActive: () => Promise<boolean>;
-  /** Throws AuthError UNAUTHENTICATED, or FORBIDDEN for mustChangePassword. */
+  /** Throws AuthError UNAUTHENTICATED. */
   requireBearer: (headers: Headers) => Promise<TokenSession>;
   /** Every tool; tools/list filters by role and scope, tools/call re-checks. */
   tools: () => readonly McpTool[];
@@ -187,23 +187,19 @@ export function createMcpRouteHandlers(deps: McpHttpDeps) {
       tokenSession = await deps.requireBearer(request.headers);
     } catch (e) {
       if (!isAuthError(e)) throw e;
-      // 3. mustChangePassword is the only FORBIDDEN requireBearer throws.
-      if (e.code === "FORBIDDEN") {
-        return httpError(403, "password_change_required");
-      }
       deps.limiters.bearerFailures.recordFailure(ip);
       return httpError(401, "invalid_token", {
         "WWW-Authenticate": 'Bearer error="invalid_token"',
       });
     }
 
-    // 4. DNS-rebinding guard: a browser-sent Origin must be ours.
+    // 3. DNS-rebinding guard: a browser-sent Origin must be ours.
     const origin = request.headers.get("origin");
     if (origin !== null && origin !== deps.allowedOrigin()) {
       return httpError(403, "forbidden_origin");
     }
 
-    // 5. Per-token limits: every request, then each write-tool call.
+    // 4. Per-token limits: every request, then each write-tool call.
     const { tokenId } = tokenSession;
     const retryAfter = deps.limiters.requests.consume(tokenId);
     if (retryAfter > 0) return rateLimited(retryAfter);

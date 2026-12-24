@@ -2,9 +2,9 @@
 
 Owner: Security / Platform. Decision: [ADR-0013](../architecture/adr/0013-python-backend.md).
 
-**The app does not use Keycloak yet.** Sign-in still runs in `web`. This is the
-infrastructure for the Python backend, off by default. An installation without
-the `keycloak` profile starts the same containers with the same settings as before.
+Everyone signs in with Keycloak. It keeps the passwords, and our database decides
+who may do what. It is part of the normal stack, on the same Postgres server as
+the app but in its own database. `main` only: v1.0.x does not have it.
 
 ## Parts
 
@@ -13,32 +13,26 @@ the `keycloak` profile starts the same containers with the same settings as befo
 | `keycloak-db-init` | Creates the `keycloak` role and database on the existing Postgres server, also on existing volumes. Stops if a secret is missing or shorter than 32 characters. |
 | `keycloak` | Keycloak 26.8 with our login theme, pre-built ([`docker/keycloak`](../../docker/keycloak/Dockerfile)). Limited to 2 GB of memory. |
 | `keycloak-setup` | Applies [`docker/keycloak/setup`](../../docker/keycloak/setup/setup.py) through the admin API on every deploy, then exits. |
-| `caddy` | With [`compose.prod.keycloak.yml`](../../compose.prod.keycloak.yml) only: built with a rate limit plugin, serves `/auth/realms/hr/*` and `/auth/resources/*`. |
+| `import-users` | Gives the logins of v1.0.x a user in Keycloak with the same password, then exits. Does nothing when there are none left. |
+| `api` | Signs users in and out, and creates, resets and disables logins. |
+| `caddy` | In production: built with a rate limit plugin, serves `/auth/realms/hr/*` and `/auth/resources/*`. |
 
-## Run it in development
+## In development
 
-Put three different secrets in the root `.env`, next to `DB_PASS`. Make each
-with `openssl rand -hex 32`:
-
-```bash
-KEYCLOAK_DB_PASS=...
-KEYCLOAK_SETUP_SECRET=...
-KEYCLOAK_CLIENT_SECRET=...
-BETTER_AUTH_URL=http://localhost:3000          # where the app runs
-API_INTERNAL_URL=http://host.docker.internal:8000   # if the API runs on the host
-```
+`compose.dev.yml` starts it with Postgres and the API. All secrets in that file
+are for development only.
 
 ```bash
-docker compose -p hr-keycloak --profile keycloak up -d --build keycloak-setup
+docker compose -f compose.dev.yml up -d --build --wait
 ```
 
-This starts a separate Postgres, Keycloak on `http://localhost:8080/auth` and the
-setup job. `KEYCLOAK_PORT` changes the port. On Linux, containers do not know
-`host.docker.internal`, so sign-outs reported by Keycloak do not reach an API on
-the host there.
+Keycloak is then at `http://localhost:8080/auth`. `KEYCLOAK_PORT` changes the port.
+After `npm run db:seed`, `npm run dev-logins` (both in `web/`) puts the seeded
+logins into Keycloak. It deletes and creates them again, so it also undoes changed
+passwords.
 
 There is no administrator to sign in as, and the admin console is not in the
-image. Create users as the API does, with the `hr-api` service account.
+image. HR manages logins in the app.
 
 ## Settings for the API
 
@@ -56,14 +50,12 @@ image. Create users as the API does, with the `hr-api` service account.
 - The service account of `hr-api` holds `manage-users` and `view-events` only.
 - User events are kept for 30 days.
 
-## With the production stack
+## In production
 
-```bash
-docker compose -f docker-compose.yml -f compose.prod.yml -f compose.prod.keycloak.yml up -d --build
-```
-
-The third file turns the profile on, so `--profile` is not needed. The host needs
-8 GB of memory.
+See [deployment.md](deployment.md). The host needs 8 GB of memory. `.env` needs three
+different secrets, each from `openssl rand -hex 32`: `KEYCLOAK_DB_PASS`,
+`KEYCLOAK_SETUP_SECRET` and `KEYCLOAK_CLIENT_SECRET`. Without them the start fails
+and names the missing one.
 
 - **Rate limit.** Caddy allows 50 POST requests to `/auth` per minute and client
   address (`KEYCLOAK_RATE_LIMIT`, `KEYCLOAK_RATE_WINDOW`), then answers 429. All
@@ -94,8 +86,8 @@ realm and the `hr-setup` service account, and deletes the bootstrap client last.
 - `KEYCLOAK_CLIENT_SECRET` and `KEYCLOAK_DB_PASS`: change them in `.env` and deploy.
 - **Lost or changed setup secret.** The job then fails with "Keycloak does not
   accept hr-setup". Put the new secret in `.env`, create the bootstrap client
-  again and run the job, which removes it. Use the same `-f`, `-p` and `--profile`
-  options as for the deploy:
+  again and run the job, which removes it. Use the same `-f` and `-p` options
+  as for the deploy:
 
   ```bash
   docker compose ... stop keycloak

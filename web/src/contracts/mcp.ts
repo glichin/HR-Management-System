@@ -135,9 +135,6 @@ export interface McpAccessService {
 export const MCP_HTTP_ERRORS = {
   /** 401, with `WWW-Authenticate: Bearer error="invalid_token"`. */
   invalid_token: "The access token is missing, invalid, expired or revoked.",
-  /** 403. */
-  password_change_required:
-    "Sign in to the HR system and change your password to continue.",
   /** 403, Origin header present and not ours. */
   forbidden_origin: "Requests from this origin are not allowed.",
   /** 429, with `Retry-After`. */
@@ -229,19 +226,15 @@ export interface AccessTokenApi {
     id: AccessTokenId,
   ): Promise<{ userId: UserId; alreadyRevoked: boolean }>;
 
-  /** Revokes every token of a user, inside the caller's transaction. */
-  revokeAllAccessTokens<Tx>(tx: Tx, userId: UserId): Promise<number>;
-
   /**
    * Resolves a bearer token. Returns null for a missing, malformed, unknown,
-   * expired or revoked token and for a disabled or terminated user. Never throws
-   * for those cases.
+   * expired or revoked token and for a pending or disabled login or a terminated
+   * user. Never throws for those cases.
    */
   authenticateBearer(headers: Headers): Promise<TokenSession | null>;
 
   /**
-   * authenticateBearer + gate. Throws AuthError UNAUTHENTICATED (null result)
-   * or FORBIDDEN (mustChangePassword is set; there is no opt-out for tokens).
+   * authenticateBearer, but throws AuthError UNAUTHENTICATED instead of null.
    */
   requireBearer(headers: Headers): Promise<TokenSession>;
 }

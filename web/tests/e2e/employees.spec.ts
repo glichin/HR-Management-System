@@ -1,7 +1,5 @@
-import { postSignIn } from "../support/auth";
-import { BACKEND_TAG } from "../support/env";
+import { trySignIn } from "../support/auth";
 import { expect, test, users } from "../support/fixtures";
-import { ChangePasswordPage } from "../support/pages/auth";
 import { expectFieldError, expectToast } from "../support/pages/common";
 import type { EmployeeInput } from "../support/pages/employees";
 import { fullName, nico, uid } from "../support/users";
@@ -100,7 +98,7 @@ test.describe("Terminate confirmation", () => {
   });
 });
 
-test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
+test.describe("Employees: journeys", () => {
   test("the list shows active employees, the HR admin included with a role badge", async ({
     hr,
   }) => {
@@ -201,9 +199,8 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
     const hire = await as();
     await hire.login.goto();
     await hire.login.signIn(creds.username, creds.temporaryPassword);
-    const page = new ChangePasswordPage(hire.page);
-    await page.expectForced();
-    await page.change(creds.temporaryPassword, "Quinn-own-pass-2026");
+    await hire.password.expectOnPage();
+    await hire.password.change("Quinn-own-pass-2026");
     await expect(hire.page).toHaveURL("/dashboard");
   });
 
@@ -237,7 +234,6 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
   test("HR edits an employee; a rename does not change their login", async ({
     hr,
     as,
-    baseURL,
   }) => {
     const town = uid("Town");
     await hr.page.goto("/employees");
@@ -255,15 +251,12 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
 
     const probe = await as();
     expect(
-      (
-        await postSignIn(
-          probe.page.context(),
-          baseURL!,
-          users.eric.username,
-          users.eric.password,
-        )
-      ).status(),
-    ).toBe(200);
+      await trySignIn(
+        probe.page.context(),
+        users.eric.username,
+        users.eric.password,
+      ),
+    ).toBe("signed-in");
 
     const eric = await as(users.eric);
     await eric.page.goto("/dashboard");
@@ -275,7 +268,6 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
   test("HR terminates an employee: login blocked, open sessions ended, pending leave rejected, history kept", async ({
     hr,
     as,
-    baseURL,
   }) => {
     const reason = uid("Before termination");
     const terry = await as(users.terry);
@@ -296,18 +288,15 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
     );
 
     await terry.page.goto("/dashboard");
-    await terry.login.expectOnPage();
+    await expect(terry.page).not.toHaveURL("/dashboard");
     const probe = await as();
     expect(
-      (
-        await postSignIn(
-          probe.page.context(),
-          baseURL!,
-          users.terry.username,
-          users.terry.password,
-        )
-      ).status(),
-    ).toBe(401);
+      await trySignIn(
+        probe.page.context(),
+        users.terry.username,
+        users.terry.password,
+      ),
+    ).toBe("refused");
 
     await hr.page.goto("/leave/all");
     const leave = hr.leave.row(reason);
@@ -366,13 +355,12 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
     const hire = await as();
     await hire.login.goto();
     await hire.login.signIn(creds.username, creds.temporaryPassword);
-    await new ChangePasswordPage(hire.page).expectForced();
+    await hire.password.expectOnPage();
   });
 
   test("HR resets a password: shown once, old password stops working, the user must change it", async ({
     hr,
     as,
-    baseURL,
   }) => {
     await hr.page.goto(`/employees/${users.rita.employeeId}`);
     const creds = await hr.employees.resetPassword(fullName(users.rita));
@@ -384,24 +372,21 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
 
     const probe = await as();
     expect(
-      (
-        await postSignIn(
-          probe.page.context(),
-          baseURL!,
-          users.rita.username,
-          users.rita.password,
-        )
-      ).status(),
-    ).toBe(401);
+      await trySignIn(
+        probe.page.context(),
+        users.rita.username,
+        users.rita.password,
+      ),
+    ).toBe("refused");
 
     const rita = await as();
     await rita.login.goto();
     await rita.login.signIn(creds.username, creds.temporaryPassword);
-    await new ChangePasswordPage(rita.page).expectForced();
+    await rita.password.expectOnPage();
   });
 });
 
-test.describe("Profile and email display", { tag: BACKEND_TAG }, () => {
+test.describe("Profile and email display", () => {
   test("employee views their own profile from the user menu", async ({
     employee,
   }) => {

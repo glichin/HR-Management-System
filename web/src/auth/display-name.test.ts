@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  accountAdmin,
+  updateDisplayName,
   DISPLAY_NAME_MAX_LENGTH,
   normaliseDisplayName,
-} from "./account-admin";
+} from "./display-name";
 
 describe("normaliseDisplayName", () => {
   it("trims and collapses whitespace", () => {
@@ -30,7 +30,7 @@ describe("normaliseDisplayName", () => {
   });
 });
 
-describe("accountAdmin.updateDisplayName", () => {
+describe("updateDisplayName", () => {
   const actor = { userId: "admin-1", employeeId: 1, role: "HR_ADMIN" as const };
 
   function fakeTx(count: number, oldName: string | null = "Jane Doe") {
@@ -48,7 +48,7 @@ describe("accountAdmin.updateDisplayName", () => {
 
   it("writes the trimmed name and one audit entry through the given tx", async () => {
     const { tx, updateMany, create } = fakeTx(1);
-    await accountAdmin.updateDisplayName(tx, actor, "user-1", "  Jane  Smith ");
+    await updateDisplayName(tx, actor, "user-1", "  Jane  Smith ");
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: "user-1" },
       data: { name: "Jane Smith" },
@@ -70,14 +70,14 @@ describe("accountAdmin.updateDisplayName", () => {
 
   it("an unchanged name writes no audit entry", async () => {
     const { tx, create } = fakeTx(1, "Jane Smith");
-    await accountAdmin.updateDisplayName(tx, actor, "user-1", "Jane Smith");
+    await updateDisplayName(tx, actor, "user-1", "Jane Smith");
     expect(create).not.toHaveBeenCalled();
   });
 
   it("NOT_FOUND when the user doesn't exist", async () => {
     const { tx, create } = fakeTx(0, null);
     await expect(
-      accountAdmin.updateDisplayName(tx, actor, "nope", "Jane"),
+      updateDisplayName(tx, actor, "nope", "Jane"),
     ).rejects.toMatchObject({ name: "ServiceError", code: "NOT_FOUND" });
     expect(create).not.toHaveBeenCalled();
   });
@@ -85,7 +85,7 @@ describe("accountAdmin.updateDisplayName", () => {
   it("validates before touching the database", async () => {
     const { tx, updateMany, create } = fakeTx(1);
     await expect(
-      accountAdmin.updateDisplayName(tx, actor, "user-1", "   "),
+      updateDisplayName(tx, actor, "user-1", "   "),
     ).rejects.toMatchObject({ code: "VALIDATION" });
     expect(updateMany).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the production stack with Keycloak and checks its security settings.
+# Starts the production stack and checks the security settings of Keycloak.
 #   bash docker/keycloak/test/run.sh
 # Uses its own Compose project and random secrets, publishes no ports and
 # removes its containers and volumes at the end. KEEP=1 leaves them running.
@@ -16,9 +16,8 @@ unset KEYCLOAK_RATE_LIMIT KEYCLOAK_RATE_WINDOW KEYCLOAK_PUBLIC_URL API_INTERNAL_
 
 # --env-file: never read the .env of a real installation.
 empty=docker/keycloak/test/empty.env
-base=(docker compose --env-file "$empty" -p "$project" -f docker-compose.yml)
-today=("${base[@]}" -f docker/keycloak/test/subnet.yml)
-prod=("${base[@]}" -f compose.prod.yml -f compose.prod.keycloak.yml -f docker/keycloak/test/compose.yml)
+real=(docker compose --env-file "$empty" -p "$project" -f docker-compose.yml -f compose.prod.yml)
+prod=("${real[@]}" -f docker/keycloak/test/compose.yml)
 client() { local name=$1; shift; "${prod[@]}" --profile test run --rm -T "$name" "$@"; }
 sql() { "${prod[@]}" exec -T -e PGPASSWORD="$2" db psql -h 127.0.0.1 -U "$1" -d "$3" -XtAc "$4"; }
 step() { printf '\n=== %s\n' "$1"; }
@@ -32,23 +31,26 @@ cleanup() {
 }
 trap cleanup EXIT
 
-step "Off by default"
-for files in "" "-f compose.prod.yml"; do
-  # shellcheck disable=SC2086
-  if "${base[@]}" $files config | grep -i keycloak; then fail "Keycloak is in the default configuration"; fi
-done
-echo "PASS  no trace of Keycloak without the profile"
+step "Published ports"
+published=$("${real[@]}" config | sed -n 's/^ *published: "\(.*\)"/\1/p' | sort -u | xargs)
+[ "$published" = "443 80" ] || fail "published ports: $published"
+echo "PASS  only 80 and 443 are published"
 
-step "An existing installation without Keycloak"
-"${today[@]}" up -d --quiet-pull --wait db
-"${today[@]}" run --rm -T db-init
+step "A database from before Keycloak"
+"${prod[@]}" up -d --quiet-pull --wait db
+"${prod[@]}" run --rm -T db-init
 sql "$WEB_DB_USER" "$WEB_DB_PASS" hr_web "create table kept as select 42 as value"
 
 step "Secrets are checked before Keycloak starts"
 if KEYCLOAK_CLIENT_SECRET=short "${prod[@]}" run --rm -T keycloak-db-init; then fail "a short secret was accepted"; fi
 echo "PASS  a short secret stops the start"
+for name in WEB_DB_PASS KEYCLOAK_DB_PASS KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET; do
+  if message=$(env -u "$name" "${prod[@]}" config 2>&1 >/dev/null); then fail "started without $name"; fi
+  case $message in *"$name is missing a value: Set it in .env"*) ;; *) fail "unclear message: $message" ;; esac
+done
+echo "PASS  a missing secret is named"
 
-step "Add Keycloak to it"
+step "Add Keycloak"
 "${prod[@]}" up -d --build --quiet-pull --wait keycloak
 [ "$(sql "$WEB_DB_USER" "$WEB_DB_PASS" hr_web "select value from kept")" = 42 ] || fail "app data changed"
 if sql keycloak "$KEYCLOAK_DB_PASS" hr_web "select 1" 2>/dev/null; then fail "keycloak can open hr_web"; fi

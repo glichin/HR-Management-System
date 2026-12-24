@@ -38,32 +38,29 @@ Try it with sample data below, or set it up for your team with
 Prerequisites: Node 26 (`nvm use` in `web/`), npm, Docker.
 
 ```bash
-docker compose -f compose.dev.yml up -d     # Postgres on 127.0.0.1:5432
+docker compose -f compose.dev.yml up -d --build --wait   # Postgres, Keycloak, api
 cd web
 npm ci
-cp .env.example .env                        # set BETTER_AUTH_SECRET (openssl rand -base64 32)
+cp .env.example .env
 npm run db:migrate
 npm run db:seed                             # dev data (admin / Admin#12345)
+npm run dev-logins                          # the same logins in Keycloak
 npm run dev                                 # http://localhost:3000
 ```
 
-## Create the first admin
-
-A fresh database has no users. With `DATABASE_URL` set:
-
-```bash
-cd web
-CREATE_ADMIN_PASSWORD='a-strong-password' npm run create-admin -- --username admin
-```
-
-The command is idempotent and never prints the password.
+This is `main`, the unreleased next version. It signs users in with
+[Keycloak](docs/platform/keycloak.md) and needs 8 GB of memory.
 
 ## Running in production
+
+Install the released version, **v1.0.2**. These steps are for that version.
+`main` is unreleased, is set up differently and needs a host with 8 GB of memory
+(v1.0.2: 4 GB).
 
 Prerequisites: a Docker host with Compose, a domain whose DNS points at it,
 and ports 80 and 443 open (Caddy gets the TLS certificate automatically).
 
-1. Create `.env` in the repository root (`cp .env.example .env`) and set:
+1. Check out the release: `git fetch --tags && git checkout v1.0.2`. Then create `.env` in the repository root (`cp .env.example .env`) and set:
 
    | Variable             | Value                                                              |
    | -------------------- | ------------------------------------------------------------------ |
@@ -75,7 +72,7 @@ and ports 80 and 443 open (Caddy gets the TLS certificate automatically).
    | `BETTER_AUTH_SECRET` | At least 32 characters: `openssl rand -base64 32`                  |
    | `LOG_LEVEL`          | Optional: `fatal`, `error`, `warn`, `info` (default), `debug`, `trace` |
    | `MCP_ENABLED`        | Optional: `true` allows AI assistant access (default `false`)      |
-   | `SMTP_HOST` and other `SMTP_*` | Optional: leave email notifications; see [deployment](docs/platform/deployment.md) |
+   | `SMTP_HOST` and other `SMTP_*` | Optional: leave email notifications; see [deployment](https://github.com/glichin/HR-Management-System/blob/v1.0.2/docs/platform/deployment.md) |
 
    `BETTER_AUTH_URL` is set to `https://$APP_DOMAIN` by `compose.prod.yml`.
    `DB_PASS` must also be URL-safe.
@@ -107,7 +104,8 @@ and ports 80 and 443 open (Caddy gets the TLS certificate automatically).
    ```
 
 Backups, rollback and the topology are in
-[`docs/platform/deployment.md`](docs/platform/deployment.md).
+[`docs/platform/deployment.md`](https://github.com/glichin/HR-Management-System/blob/v1.0.2/docs/platform/deployment.md)
+of that version.
 
 ## AI assistant access (MCP)
 
@@ -158,8 +156,10 @@ approved. Setup, client config, rate limits and token security:
 ## Stack
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and shadcn/ui,
-Prisma 7 on PostgreSQL 16, Better Auth with argon2id passwords, Zod 4,
-Vitest and Playwright. The app lives in [`web/`](web/); deployment files
+Prisma 7 on PostgreSQL 16, Zod 4, Vitest and Playwright. Sign-in, employees and
+logins are in a Python API (FastAPI) with Keycloak, and the rest of the backend
+[follows](docs/architecture/adr/0013-python-backend.md). The app lives in
+[`web/`](web/), the API in [`api/`](api/); deployment files
 (`docker-compose.yml`, `compose.dev.yml`, `compose.prod.yml`, `docker/`) are at
 the repo root. Full table and conventions: [`web/README.md`](web/README.md).
 
@@ -171,7 +171,7 @@ Run from `web/`:
 npm run lint && npm run format:check && npm run typecheck
 npm test                                    # unit
 npm run test:integration                    # needs DATABASE_URL (a *_test database)
-npm run test:e2e                            # Playwright
+npm run test:e2e                            # Playwright, needs the stack in tests/compose.yml
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these plus a build and a Docker

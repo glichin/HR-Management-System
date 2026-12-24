@@ -1,4 +1,3 @@
-import { BACKEND_TAG } from "../support/env";
 import { expect, test, users } from "../support/fixtures";
 
 const FORBIDDEN_HEADING = "You don't have access to this page";
@@ -37,7 +36,7 @@ test("the /forbidden page explains the refusal and links back to the dashboard",
   await expect(employee.page).toHaveURL("/dashboard");
 });
 
-test.describe("Role enforcement on pages", { tag: BACKEND_TAG }, () => {
+test.describe("Role enforcement on pages", () => {
   for (const path of HR_ONLY_PAGES) {
     test(`employee opening ${path} is sent to /forbidden`, async ({
       employee,
@@ -67,7 +66,7 @@ test.describe("Role enforcement on pages", { tag: BACKEND_TAG }, () => {
 });
 
 // ADR-0012: the data import/export routes, with real cookie sessions.
-test.describe("Data import and export routes", { tag: BACKEND_TAG }, () => {
+test.describe("Data import and export routes", () => {
   const ROUTES = [
     ["GET", "/api/data/template"],
     ["GET", "/api/data/export?format=json&entity=departments"],

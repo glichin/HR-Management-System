@@ -1,38 +1,80 @@
 # Production override. Use it together with docker-compose.yml:
 #
-#   docker compose -f docker-compose.yml -f compose.prod.yml up -d
+#   docker compose -f docker-compose.yml -f compose.prod.yml up -d --build
 #
 # - Caddy terminates TLS (automatic Let's Encrypt) and is the only service
-#   with published ports (80/443).
-# - The web port is unpublished, so it is reachable only on the internal
-#   network. db never publishes a port.
-# - Caddy overwrites X-Forwarded-For with the real client IP
-#   (docker/caddy/Caddyfile).
+#   with published ports (80/443). It serves the app, and two paths of Keycloak
+#   under /auth with a rate limit (docker/caddy/Caddyfile).
+# - web and keycloak are reachable only on the internal networks. db and api
+#   never publish a port.
+# - Caddy overwrites X-Forwarded-For with the real client IP. Keycloak believes
+#   that header only from Caddy, which therefore has a fixed address on a
+#   network of its own.
 #
 # Required env (host .env, root-only): APP_DOMAIN, plus everything
 # docker-compose.yml needs.
 
 services:
   caddy:
-    image: caddy:2.11.9-alpine
+    build: ./docker/caddy
+    image: hr-caddy:latest
     restart: unless-stopped
+    mem_limit: 256m
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN must be set, e.g. hr.example.com}
+      # POST requests to /auth per client address. See docs/platform/keycloak.md.
+      KEYCLOAK_RATE_LIMIT: ${KEYCLOAK_RATE_LIMIT:-50}
+      KEYCLOAK_RATE_WINDOW: ${KEYCLOAK_RATE_WINDOW:-1m}
     volumes:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      default:
+      keycloak_proxy:
+        ipv4_address: ${KEYCLOAK_PROXY_ADDRESS:-10.231.78.10}
     depends_on:
       - web
 
   web:
     ports: !reset []
     environment:
-      BETTER_AUTH_URL: https://${APP_DOMAIN:?APP_DOMAIN must be set}
+      BETTER_AUTH_URL: &app-url https://${APP_DOMAIN:?APP_DOMAIN must be set}
+
+  api:
+    environment: &api-env
+      BETTER_AUTH_URL: *app-url
+      KEYCLOAK_PUBLIC_URL: &keycloak-url https://${APP_DOMAIN}/auth
+
+  import-users:
+    environment: *api-env
+
+  keycloak:
+    ports: !reset []
+    environment:
+      KC_HOSTNAME: *keycloak-url
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: ${KEYCLOAK_PROXY_ADDRESS:-10.231.78.10}
+    networks:
+      default:
+      keycloak_proxy:
+        # Caddy uses this name, so its requests always come from the fixed address.
+        aliases: [keycloak-proxy]
+
+  keycloak-setup:
+    environment:
+      APP_URL: *app-url
+
+networks:
+  keycloak_proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${KEYCLOAK_PROXY_SUBNET:-10.231.78.0/28}
 
 volumes:
   caddy_data:

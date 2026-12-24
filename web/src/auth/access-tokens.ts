@@ -317,27 +317,6 @@ async function revokeAccessTokenById<Tx>(
  * Revokes every unrevoked token of `userId` inside the caller's transaction
  * and writes one REVOKE entry per token for `actor` (null = the system).
  */
-async function revokeAllAccessTokens<Tx>(
-  txArg: Tx,
-  userId: UserId,
-  actor: AuditActor = null,
-): Promise<number> {
-  const tx = asTx(txArg);
-  const open = await tx.accessToken.findMany({
-    where: { userId, revokedAt: null },
-    select: { id: true },
-  });
-  if (open.length === 0) return 0;
-  const revokedAt = new Date();
-  const ids = open.map((t) => t.id);
-  const { count } = await tx.accessToken.updateMany({
-    where: { id: { in: ids }, revokedAt: null },
-    data: { revokedAt },
-  });
-  for (const id of ids) await auditRevoke(tx, actor, id, revokedAt);
-  return count;
-}
-
 function logError(msg: string, err: unknown): void {
   console.error(
     JSON.stringify({
@@ -426,15 +405,9 @@ async function authenticateBearer(
   };
 }
 
-export const PASSWORD_CHANGE_REQUIRED_MESSAGE =
-  "Change your password to continue.";
-
 async function requireBearer(headers: Headers): Promise<TokenSession> {
   const resolved = await authenticateBearer(headers);
   if (!resolved) throw new AuthError("UNAUTHENTICATED");
-  if (resolved.session.user.mustChangePassword) {
-    throw new AuthError("FORBIDDEN", PASSWORD_CHANGE_REQUIRED_MESSAGE);
-  }
   return resolved;
 }
 
@@ -444,7 +417,6 @@ export const accessTokens = {
   revokeAccessToken,
   listAllAccessTokens,
   revokeAccessTokenById,
-  revokeAllAccessTokens,
   authenticateBearer,
   requireBearer,
 } satisfies AccessTokenApi;

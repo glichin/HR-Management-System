@@ -16,7 +16,6 @@ import {
   recordAudit,
   type AuditSnapshot,
 } from "@/server/audit/record";
-import { accessTokens } from "./access-tokens";
 import type { TxClient } from "./db";
 import { AuthServiceError } from "./errors";
 import {
@@ -165,135 +164,6 @@ async function createLoginAccount<Tx>(
   return { userId, credentials: { username, temporaryPassword } };
 }
 
-async function issueTemporaryPassword<Tx>(
-  txArg: Tx,
-  actor: Actor | null,
-  userId: UserId,
-): Promise<IssuedCredentials> {
-  const tx = asTx(txArg);
-  const user = await tx.user.findUnique({
-    where: { id: userId },
-    select: { id: true, username: true },
-  });
-  if (!user)
-    throw new AuthServiceError("NOT_FOUND", "Login account not found.");
-  const before = await accountSnapshot(tx, userId);
-
-  const temporaryPassword = generateTemporaryPassword();
-  const passwordHash = await hashPassword(temporaryPassword);
-
-  const credential = await tx.account.findFirst({
-    where: { userId, providerId: "credential" },
-    select: { id: true },
-  });
-  if (!credential) {
-    throw new AuthServiceError("NOT_FOUND", "Login account has no password.");
-  }
-  await tx.account.update({
-    where: { id: credential.id },
-    data: { password: passwordHash },
-  });
-  await tx.user.update({
-    where: { id: userId },
-    data: { mustChangePassword: true },
-  });
-  await tx.session.deleteMany({ where: { userId } });
-  // A reset is often a compromise response: cut off MCP access too (ADR-0010).
-  await accessTokens.revokeAllAccessTokens(tx, userId, actor);
-  await recordAudit(tx, {
-    actor,
-    action: "UPDATE",
-    target: accountTarget(userId),
-    before: { ...before, password: AUDIT_SECRET_BEFORE },
-    after: {
-      ...(await accountSnapshot(tx, userId)),
-      password: AUDIT_SECRET_AFTER,
-    },
-  });
-
-  return { username: user.username, temporaryPassword };
-}
-
-async function disableLogin<Tx>(
-  txArg: Tx,
-  actor: Actor | null,
-  userId: UserId,
-): Promise<void> {
-  const tx = asTx(txArg);
-  const before = await accountSnapshot(tx, userId);
-  if (!before)
-    throw new AuthServiceError("NOT_FOUND", "Login account not found.");
-  const { count } = await tx.user.updateMany({
-    where: { id: userId, disabledAt: null },
-    data: { disabledAt: new Date() },
-  });
-  if (count === 1) {
-    await recordAudit(tx, {
-      actor,
-      action: "TERMINATE",
-      target: accountTarget(userId),
-      before,
-      after: await accountSnapshot(tx, userId),
-    });
-  }
-  await tx.session.deleteMany({ where: { userId } });
-  await accessTokens.revokeAllAccessTokens(tx, userId, actor);
-}
-
-export const DISPLAY_NAME_MAX_LENGTH = 200;
-
-export function normaliseDisplayName(name: unknown): string {
-  const trimmed =
-    typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
-  if (!trimmed) {
-    throw new AuthServiceError("VALIDATION", "Display name is required.", {
-      name: ["Display name is required."],
-    });
-  }
-  if (trimmed.length > DISPLAY_NAME_MAX_LENGTH) {
-    throw new AuthServiceError("VALIDATION", "Display name is too long.", {
-      name: [`Use at most ${DISPLAY_NAME_MAX_LENGTH} characters.`],
-    });
-  }
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
-    throw new AuthServiceError("VALIDATION", "Display name is invalid.", {
-      name: ["Display name contains invalid characters."],
-    });
-  }
-  return trimmed;
-}
-
-async function updateDisplayName<Tx>(
-  txArg: Tx,
-  actor: Actor | null,
-  userId: UserId,
-  name: string,
-): Promise<void> {
-  const tx = asTx(txArg);
-  const displayName = normaliseDisplayName(name);
-  const before = await tx.user.findUnique({
-    where: { id: userId },
-    select: { name: true },
-  });
-  if (!before) {
-    throw new AuthServiceError("NOT_FOUND", "Login account not found.");
-  }
-  const { count } = await tx.user.updateMany({
-    where: { id: userId },
-    data: { name: displayName },
-  });
-  if (count === 0) {
-    throw new AuthServiceError("NOT_FOUND", "Login account not found.");
-  }
-  await recordAudit(tx, {
-    actor,
-    action: "UPDATE",
-    target: accountTarget(userId),
-    before,
-    after: { name: displayName },
-  });
-}
-
 export async function setInitialPassword<Tx>(
   txArg: Tx,
   actor: Actor | null,
@@ -342,9 +212,4 @@ export async function setInitialPassword<Tx>(
   });
 }
 
-export const accountAdmin: AccountAdminApi = {
-  createLoginAccount,
-  issueTemporaryPassword,
-  disableLogin,
-  updateDisplayName,
-};
+export const accountAdmin: AccountAdminApi = { createLoginAccount };

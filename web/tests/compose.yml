@@ -1,0 +1,10 @@
+# The normal stack for the Playwright tests, from the repository root:
+#
+#   docker compose --env-file web/tests/stack.env -f docker-compose.yml \
+#     -f web/tests/compose.yml up -d --build --wait web
+#
+# The only difference: the tests reset the database, so it has a port.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${E2E_DB_PORT}:5432"

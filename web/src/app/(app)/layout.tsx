@@ -1,5 +1,4 @@
 import { getSession } from "@/auth";
-import { signOut } from "@/auth/actions";
 import { AppShell } from "@/components/shell/app-shell";
 import { isMcpEnvEnabled } from "@/env";
 
@@ -8,12 +7,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (!session) return <>{children}</>;
 
   return (
-    <AppShell
-      user={session.user}
-      restricted={session.user.mustChangePassword}
-      features={{ mcp: isMcpEnvEnabled() }}
-      signOutAction={signOut}
-    >
+    <AppShell user={session.user} features={{ mcp: isMcpEnvEnabled() }}>
       {children}
     </AppShell>
   );

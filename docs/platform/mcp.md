@@ -172,7 +172,6 @@ What the assistant gets back when it can't get in:
 | MCP not active | 404, `text/plain` | none; the body is `Not Found` |
 | Token missing, malformed, unknown, expired or revoked; user disabled or terminated; scheme other than `Bearer` (including lowercase `bearer`) | 401, `WWW-Authenticate: Bearer error="invalid_token"` | `invalid_token` |
 | `Accept` missing `text/event-stream` (or `application/json`) | 406 | JSON-RPC error from the transport |
-| User must change their password | 403 | `password_change_required` |
 | `Origin` present and not ours | 403 | `forbidden_origin` |
 | Rate limited | 429, `Retry-After` | `rate_limited` |
 

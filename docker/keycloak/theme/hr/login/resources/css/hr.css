@@ -2,6 +2,19 @@
    web/src/app/globals.css: change them there first, then here. Follows the
    system's light or dark setting, like the app's default. */
 
+/* The app's typeface, Geist (license: ../fonts/OFL.txt). Other scripts than
+   Latin use the fallbacks, as in the app. */
+@font-face {
+  font-family: Geist;
+  src: url("../fonts/geist-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   --hr-background: oklch(0.976 0.004 253);
   --hr-foreground: oklch(0.2 0.02 260);
@@ -188,6 +201,22 @@
 
 .pf-v5-c-check__input {
   accent-color: var(--hr-primary);
+}
+
+/* The API always ends the user's other sessions after a password change
+   (api/hr_api/identity/password_changes.py), so there is nothing to choose. The
+   label stays as a sentence and must not tick the hidden box. */
+#logout-sessions {
+  display: none;
+}
+
+label[for="logout-sessions"] {
+  pointer-events: none;
+}
+
+label[for="logout-sessions"] span {
+  color: var(--hr-muted-foreground);
+  font-size: 0.875rem;
 }
 
 /* --- buttons and links ---------------------------------------------------- */

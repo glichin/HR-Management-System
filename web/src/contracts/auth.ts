@@ -1,4 +1,4 @@
-import type { ActionResult, Actor, EmployeeId, UserId } from "./common";
+import type { Actor, EmployeeId, UserId } from "./common";
 
 export const Role = {
   HR_ADMIN: "HR_ADMIN",
@@ -12,7 +12,6 @@ export interface SessionUser {
   username: string;
   displayName: string;
   role: Role;
-  mustChangePassword: boolean;
 }
 
 export interface Session {
@@ -30,7 +29,6 @@ export interface AuthErrorShape {
 
 export interface RequireOptions {
   onFail?: "throw" | "redirect";
-  allowPendingPasswordChange?: boolean;
 }
 
 export interface AuthApi {
@@ -57,60 +55,11 @@ export interface CreateLoginAccountInput {
   role: Role;
 }
 
-export interface AuthUserAdditionalFields {
-  role: Role;
-  mustChangePassword: boolean;
-  employeeId: EmployeeId | null;
-  disabledAt: Date | null;
-  emailIsPlaceholder: boolean;
-}
-
-/**
- * Every method writes its audit entry through `tx`. `actor` is who made the
- * change; null means the system (the create-admin CLI).
- */
+/** For the create-admin CLI only. `actor` null means the system. */
 export interface AccountAdminApi {
   createLoginAccount<Tx>(
     tx: Tx,
     actor: Actor | null,
     input: CreateLoginAccountInput,
   ): Promise<{ userId: UserId; credentials: IssuedCredentials }>;
-
-  issueTemporaryPassword<Tx>(
-    tx: Tx,
-    actor: Actor | null,
-    userId: UserId,
-  ): Promise<IssuedCredentials>;
-
-  disableLogin<Tx>(tx: Tx, actor: Actor | null, userId: UserId): Promise<void>;
-
-  updateDisplayName<Tx>(
-    tx: Tx,
-    actor: Actor | null,
-    userId: UserId,
-    name: string,
-  ): Promise<void>;
-}
-
-export interface SignInInput {
-  username: string;
-  password: string;
-}
-
-export interface ChangePasswordInput {
-  currentPassword: string;
-  newPassword: string;
-  confirmPassword: string;
-}
-
-export interface AuthClientApi {
-  signInWithUsername(
-    input: SignInInput,
-  ): Promise<ActionResult<{ redirectTo: string }>>;
-}
-
-export interface AuthActions {
-  signOut(): Promise<void>;
-
-  changePassword(input: ChangePasswordInput): Promise<ActionResult>;
 }

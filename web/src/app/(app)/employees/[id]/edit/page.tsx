@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 
 import { Role, requireRole } from "@/auth";
-import { toActor } from "@/server/action";
 
 import { PageHeader } from "@/components/common/page-header";
 import { NotFoundState } from "@/components/common/not-found-state";
 import { Card, CardContent } from "@/components/ui/card";
-import { employeeService } from "@/server/employee/service";
+import type { EmployeeDetail } from "@/contracts";
+import type { EmployeeFormOptions } from "@/contracts";
+import { callApi } from "@/server/api";
+import { getEmployee, getEmployeeFormOptions } from "@/generated/api";
 import { idOrNotFound, orNotFound } from "@/server/page";
 
 import { EmployeeForm } from "../../_components/employee-form";
@@ -16,12 +18,17 @@ export const metadata: Metadata = { title: "Edit employee" };
 export default async function EditEmployeePage({
   params,
 }: PageProps<"/employees/[id]/edit">) {
-  const session = await requireRole(Role.HR_ADMIN, { onFail: "redirect" });
-  const actor = toActor(session);
+  await requireRole(Role.HR_ADMIN, { onFail: "redirect" });
   const id = idOrNotFound((await params).id);
   const [employee, options] = await Promise.all([
-    orNotFound(employeeService.getEmployee(actor, id)),
-    employeeService.getEmployeeFormOptions(actor),
+    orNotFound(
+      callApi<EmployeeDetail>((client) =>
+        getEmployee({ client, path: { id } }),
+      ),
+    ),
+    callApi<EmployeeFormOptions>((client) =>
+      getEmployeeFormOptions({ client }),
+    ),
   ]);
 
   const name = employee.fullName;

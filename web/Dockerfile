@@ -22,13 +22,13 @@ RUN --mount=type=cache,target=/root/.npm \
 # another large blob for CI to export to the GitHub Actions layer cache.
 FROM deps AS builder
 COPY . .
+# The generated client of the Python API, from outside this build context. See
+# additional_contexts in docker-compose.yml.
+COPY --from=api-client . ./src/generated/api/
 ENV SKIP_ENV_VALIDATION=1
 # .next/cache is a cache mount so it stays out of the exported builder layer.
 RUN --mount=type=cache,target=/app/.next/cache \
     npx prisma generate && npm run build
-RUN node_modules/.bin/esbuild scripts/create-admin.ts --bundle --platform=node --format=esm \
-      --packages=external --tsconfig=scripts/tsconfig.cli.json \
-      --outfile=/out/create-admin.mjs
 
 FROM deps AS migrator
 ENV NODE_ENV=production \
@@ -36,7 +36,6 @@ ENV NODE_ENV=production \
 RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs migrator
 COPY --chown=migrator:nodejs package.json prisma7.config.ts ./
 COPY --chown=migrator:nodejs prisma ./prisma
-COPY --from=builder --chown=migrator:nodejs /out/create-admin.mjs ./create-admin.mjs
 USER migrator
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 

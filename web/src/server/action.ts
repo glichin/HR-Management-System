@@ -19,7 +19,6 @@ export interface ActionContext {
 export interface ActionDefinition<S extends z.ZodType, O> {
   role: SignedInRole;
   schema: S;
-  allowPendingPasswordChange?: boolean;
   handler: (
     actor: Actor,
     input: z.output<S>,
@@ -30,7 +29,6 @@ export interface ActionDefinition<S extends z.ZodType, O> {
 export interface PublicActionDefinition<S extends z.ZodType, O> {
   role: "PUBLIC";
   schema: S;
-  allowPendingPasswordChange?: never;
   handler: (
     actor: null,
     input: z.output<S>,
@@ -107,12 +105,7 @@ export function createDefineAction({ auth, log }: DefineActionDeps) {
     definition: ActionDefinition<S, O> | PublicActionDefinition<S, O>,
   ): ServerAction<z.input<S>, O> {
     assertValidRole(definition.role);
-    const options: RequireOptions = {
-      onFail: "throw",
-      ...(definition.allowPendingPasswordChange
-        ? { allowPendingPasswordChange: true }
-        : {}),
-    };
+    const options: RequireOptions = { onFail: "throw" };
 
     async function action(...args: unknown[]): Promise<ActionResult<O>> {
       return runAction(async () => {

@@ -539,3 +539,35 @@ def test_change_password_asks_for_the_current_one(
     response = browser.get(keycloak.authorize(location, user))
     assert response.headers["location"] == f"{APP_URL}/profile"
     assert session_count(database) == 1
+
+
+@pytest.mark.parametrize("path", ["/api/auth/login", "/api/auth/change-password"])
+@pytest.mark.parametrize("state", ["down", "starting"])
+def test_keycloak_is_checked_before_the_browser_goes_there(
+    browser: TestClient,
+    keycloak: FakeKeycloak,
+    add_login: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    state: str,
+) -> None:
+    clock = time.monotonic()
+    monkeypatch.setattr("hr_api.sign_in.keycloak.time.monotonic", lambda: clock)
+    sign_in(browser, keycloak, add_login())
+    checks = keycloak.checks
+
+    # The last answer counts for a moment, so clicks add no load.
+    assert start(browser, path).startswith(ISSUER)
+    assert keycloak.checks == checks
+
+    clock += 4
+    setattr(keycloak, state, True)
+    response = browser.get(path)
+    assert response.headers["location"] == UNAVAILABLE
+    assert "set-cookie" not in response.headers
+    assert me(browser) == 200
+
+    setattr(keycloak, state, False)
+    assert start(browser, path) == UNAVAILABLE
+    clock += 4
+    assert start(browser, path).startswith(ISSUER)

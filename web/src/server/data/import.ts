@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import type { AccountAdminApi } from "@/contracts/auth";
+import type { updateDisplayName } from "@/auth/display-name";
 import type { Actor } from "@/contracts/common";
 import type {
   CommitImportResult,
@@ -490,7 +490,7 @@ export async function commit(
   actor: Actor,
   ctx: PlanContext,
   expectedFingerprint: string,
-  accounts: Pick<AccountAdminApi, "updateDisplayName">,
+  rename: typeof updateDisplayName,
 ): Promise<CommitImportResult> {
   try {
     return await db.$transaction(
@@ -582,12 +582,7 @@ export async function commit(
           });
           const newName = fullName(after);
           if (u.existing.user && newName !== fullName(u.existing)) {
-            await accounts.updateDisplayName(
-              tx,
-              actor,
-              u.existing.user.id,
-              newName,
-            );
+            await rename(tx, actor, u.existing.user.id, newName);
           }
         }
 

@@ -1,4 +1,3 @@
-import { BACKEND_TAG } from "../support/env";
 import { expect, test, users } from "../support/fixtures";
 import { expectFieldError } from "../support/pages/common";
 import { fullName, uid } from "../support/users";
@@ -53,7 +52,7 @@ test.describe("Apply for leave: validation", () => {
   });
 });
 
-test.describe("Leave: journeys", { tag: BACKEND_TAG }, () => {
+test.describe("Leave: journeys", () => {
   // Shares Lena's decision notifications, so must not interleave across workers.
   test.describe.configure({ mode: "serial" });
 

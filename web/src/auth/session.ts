@@ -1,22 +1,16 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
-import { Role, type RequireOptions, type Session } from "@/contracts";
-import { getAuth } from "./config";
+import type { Role, RequireOptions, Session } from "@/contracts";
 import { prisma } from "./db";
 import { AuthError } from "./errors";
-import { CHANGE_PASSWORD_PATH, FORBIDDEN_PATH, LOGIN_PATH } from "./paths";
+import { FORBIDDEN_PATH, LOGIN_PATH, SESSION_COOKIE } from "./paths";
 import { isLockedOut, sessionUserSelect, toSessionUser } from "./session-user";
 
 export { toRole } from "./session-user";
-
-export interface LoadedSession {
-  session: Session;
-  sessionId: string;
-  sessionToken: string;
-}
 
 function logError(msg: string, err: unknown): void {
   console.error(
@@ -28,52 +22,51 @@ function logError(msg: string, err: unknown): void {
   );
 }
 
+function sessionToken(requestHeaders: Headers): string | null {
+  const prefix = `${SESSION_COOKIE}=`;
+  const pair = (requestHeaders.get("cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  return pair?.slice(prefix.length) || null;
+}
+
+/**
+ * Reads the session the API created at sign-in (table app_sessions), with the
+ * API's checks (api/hr_api/sign_in/service.py and auth.py). Only the API
+ * writes or deletes sessions.
+ */
 export async function loadSessionFromHeaders(
   requestHeaders: Headers,
-): Promise<LoadedSession | null> {
-  const result = await getAuth().api.getSession({
-    headers: requestHeaders,
-    query: { disableCookieCache: true },
-  });
-  if (!result) return null;
+): Promise<Session | null> {
+  const token = sessionToken(requestHeaders);
+  if (!token) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: result.user.id },
-    select: sessionUserSelect,
+  const row = await prisma.appSession.findFirst({
+    where: {
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      expiresAt: { gt: new Date() },
+    },
+    select: { expiresAt: true, user: { select: sessionUserSelect } },
   });
-  if (!user) return null;
-
-  if (isLockedOut(user)) {
-    await prisma.session.deleteMany({ where: { userId: user.id } });
-    return null;
-  }
+  if (!row || isLockedOut(row.user)) return null;
 
   return {
-    sessionId: result.session.id,
-    sessionToken: result.session.token,
-    session: {
-      user: toSessionUser(user),
-      expires: new Date(result.session.expiresAt).toISOString(),
-    },
+    user: toSessionUser(row.user),
+    expires: row.expiresAt.toISOString(),
   };
 }
 
-export const loadCurrentSession = cache(
-  async (): Promise<LoadedSession | null> => {
-    try {
-      return await loadSessionFromHeaders(await headers());
-    } catch (err) {
-      // Next dynamic-render and redirect signals must propagate.
-      unstable_rethrow(err);
-      logError("auth: getSession failed", err);
-      return null;
-    }
-  },
-);
-
-export async function getSession(): Promise<Session | null> {
-  return (await loadCurrentSession())?.session ?? null;
-}
+export const getSession = cache(async (): Promise<Session | null> => {
+  try {
+    return await loadSessionFromHeaders(await headers());
+  } catch (err) {
+    // Next dynamic-render and redirect signals must propagate.
+    unstable_rethrow(err);
+    logError("auth: getSession failed", err);
+    return null;
+  }
+});
 
 async function currentPath(): Promise<string | null> {
   try {
@@ -102,12 +95,8 @@ async function failUnauthenticated(
 export function checkAccess(
   session: Session | null,
   roles: readonly Role[] | null,
-  opts: RequireOptions | undefined,
-): "ok" | "unauthenticated" | "must-change-password" | "forbidden" {
+): "ok" | "unauthenticated" | "forbidden" {
   if (!session) return "unauthenticated";
-  if (session.user.mustChangePassword && !opts?.allowPendingPasswordChange) {
-    return "must-change-password";
-  }
   if (roles && !roles.includes(session.user.role)) return "forbidden";
   return "ok";
 }
@@ -117,18 +106,14 @@ async function enforce(
   opts: RequireOptions | undefined,
 ): Promise<Session> {
   const session = await getSession();
-  const decision = checkAccess(session, roles, opts);
-  const redirectMode = opts?.onFail === "redirect";
+  const decision = checkAccess(session, roles);
   switch (decision) {
     case "ok":
       return session as Session;
     case "unauthenticated":
       return failUnauthenticated(opts);
-    case "must-change-password":
-      if (redirectMode) redirect(CHANGE_PASSWORD_PATH);
-      throw new AuthError("FORBIDDEN", "Change your password to continue.");
     case "forbidden":
-      if (redirectMode) redirect(FORBIDDEN_PATH);
+      if (opts?.onFail === "redirect") redirect(FORBIDDEN_PATH);
       throw new AuthError("FORBIDDEN");
   }
 }

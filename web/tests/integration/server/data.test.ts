@@ -20,7 +20,6 @@ import {
   makePerson,
   makePosition,
   makeUser,
-  recordingAccountAdmin,
   rejection,
   resetDatabase,
 } from "./helpers";
@@ -54,7 +53,6 @@ function routes(actor: Actor | null, service = dataService) {
             username: "x",
             displayName: "x",
             role: actor.role,
-            mustChangePassword: false,
           },
           expires: new Date(Date.now() + 60_000).toISOString(),
         } satisfies Session;
@@ -489,9 +487,9 @@ describe("import", () => {
       departmentId: dept.id,
       positionId: pos.id,
     });
-    const failing = createDataService(
-      recordingAccountAdmin("updateDisplayName").api,
-    );
+    const failing = createDataService(async () => {
+      throw new Error("forced updateDisplayName failure");
+    });
     const csv = csvOf(
       row(1, { "First name": "Renamed" }),
       row(2, { Department: "Legal" }),

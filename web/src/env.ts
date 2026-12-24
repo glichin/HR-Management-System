@@ -13,10 +13,10 @@ const SMTP_FROM_RE =
 
 export const serverSchema = dbSchema
   .extend({
-    BETTER_AUTH_SECRET: z
-      .string()
-      .min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+    // The app's public URL. Keeps its v1.0.x name (ADR-0013 section 9).
     BETTER_AUTH_URL: z.url(),
+    // The Python API. Only this server reaches it (src/proxy.ts).
+    API_INTERNAL_URL: z.url({ protocol: /^https?$/ }),
     // ADR-0010 hard gate for the MCP server. Read at boot; default off.
     MCP_ENABLED: z.stringbool().default(false),
 

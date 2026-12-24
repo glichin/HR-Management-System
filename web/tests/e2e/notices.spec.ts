@@ -1,4 +1,3 @@
-import { BACKEND_TAG } from "../support/env";
 import { expect, test } from "../support/fixtures";
 import { expectFieldError, expectToast } from "../support/pages/common";
 import { uid } from "../support/users";
@@ -35,7 +34,7 @@ test.describe("Notices: validation", () => {
   });
 });
 
-test.describe("Notices: journeys", { tag: BACKEND_TAG }, () => {
+test.describe("Notices: journeys", () => {
   test("HR posts an urgent notice; everyone sees it on the dashboard", async ({
     hr,
     employee,

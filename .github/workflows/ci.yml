@@ -88,8 +88,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://hruser:ci_password@localhost:5432/hr_web_test
-      BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
       BETTER_AUTH_URL: http://localhost:3000
+      API_INTERNAL_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -102,88 +102,43 @@ jobs:
         run: npx prisma migrate deploy
       - run: npm run test:integration
 
-  web-e2e:
-    name: web / e2e (Playwright)
+  e2e:
+    name: e2e / Playwright against the whole stack
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Official Playwright image: browsers and their OS deps are preinstalled.
-    # The tag must equal the @playwright/test version in web/package-lock.json
-    # (and PLAYWRIGHT_IMAGE_VERSION below); "Check Playwright image version"
-    # fails the job if they drift. --user 1001 is the runner's workspace owner
-    # (Playwright's CI docs); --ipc=host is their recommendation for Chromium.
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
-      options: --user 1001 --ipc=host
-    defaults:
-      run:
-        working-directory: web
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: hruser
-          POSTGRES_PASSWORD: ci_password
-          POSTGRES_DB: hr_web_test
-        options: >-
-          --health-cmd "pg_isready -U hruser -d hr_web_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 30
     env:
-      DATABASE_URL: postgresql://hruser:ci_password@postgres:5432/hr_web_test
-      BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
-      BETTER_AUTH_URL: http://127.0.0.1:3000
-      E2E_BACKEND: "1"
-      PLAYWRIGHT_IMAGE_VERSION: 1.65.2
+      STACK: docker compose --env-file web/tests/stack.env -f docker-compose.yml -f web/tests/compose.yml
     steps:
       - uses: actions/checkout@v7
-      - name: Detect e2e tests
-        id: detect
-        shell: bash
-        run: |
-          if [ -d tests/e2e ] && find tests/e2e -name '*.spec.ts' -print -quit | grep -q .; then
-            echo "has_tests=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_tests=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=web e2e SKIPPED::No Playwright specs (*.spec.ts) in web/tests/e2e. The e2e suite did NOT run; this green job is a skip, not a pass."
-            {
-              echo "## web / e2e: SKIPPED"
-              echo
-              echo "No \`*.spec.ts\` files under \`web/tests/e2e\`, so Playwright did **not** run."
-              echo "This job is green because it was skipped, not because e2e tests passed."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
       - uses: actions/setup-node@v7
-        if: steps.detect.outputs.has_tests == 'true'
         with:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - if: steps.detect.outputs.has_tests == 'true'
-        run: npm ci
-      - name: Check Playwright image version
-        if: steps.detect.outputs.has_tests == 'true'
-        shell: bash
+      - run: npm ci
+        working-directory: web
+      - name: Start web, api, Keycloak and Postgres
+        run: $STACK up -d --build --quiet-pull --wait web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run test:e2e
+        working-directory: web
+      - name: Memory in use
+        run: docker stats --no-stream
+      - name: Logs
+        if: failure()
         run: |
-          locked=$(node -p "require('@playwright/test/package.json').version")
-          if [ "$locked" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
-            echo "::error title=Playwright image drift::@playwright/test is $locked but the e2e container image is v$PLAYWRIGHT_IMAGE_VERSION. Update the container image tag and PLAYWRIGHT_IMAGE_VERSION in .github/workflows/ci.yml."
-            exit 1
-          fi
-      - if: steps.detect.outputs.has_tests == 'true'
-        run: npx prisma migrate deploy
-      - name: Cache Next.js build cache
-        if: steps.detect.outputs.has_tests == 'true'
-        uses: actions/cache@v6
-        with:
-          path: web/.next/cache
-          key: nextjs-e2e-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/src/**', 'web/public/**', 'web/prisma/schema.prisma', 'web/next.config.ts', 'web/tsconfig.json') }}
-          restore-keys: |
-            nextjs-e2e-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
-      - if: steps.detect.outputs.has_tests == 'true'
-        run: npm run build
-      - if: steps.detect.outputs.has_tests == 'true'
-        run: npm run test:e2e
+          $STACK ps -a
+          $STACK logs --tail 200
       - uses: actions/upload-artifact@v7
-        if: failure() && steps.detect.outputs.has_tests == 'true'
+        if: always()
+        with:
+          name: sign-in-screenshots
+          path: web/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
           name: playwright-report
           path: web/playwright-report
@@ -200,6 +155,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: web
+          build-contexts: api-client=api/client/src
           target: runner
           push: false
           cache-from: type=gha,scope=web
@@ -208,6 +164,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: web
+          build-contexts: api-client=api/client/src
           target: migrator
           push: false
           cache-from: |

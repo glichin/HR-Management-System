@@ -1,28 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CHANGE_PASSWORD_PATH, LOGIN_PATH } from "@/auth/paths";
 import {
-  hasMustChangeHint,
-  hasSessionCookie,
-  MUST_CHANGE_COOKIE,
-} from "@/auth/proxy-helpers";
+  LOGIN_PATH,
+  PUBLIC_API_AUTH_PATHS,
+  SESSION_COOKIE,
+} from "@/auth/paths";
 import {
   buildSecurityHeaders,
   generateNonce,
   NONCE_HEADER,
 } from "@/auth/security-headers";
 import { env } from "@/env";
-
-const PUBLIC_PATHS = [LOGIN_PATH];
-const PUBLIC_PREFIXES = ["/api/auth/", "/api/health"];
-
-function isPublic(pathname: string): boolean {
-  return (
-    PUBLIC_PATHS.includes(pathname) ||
-    PUBLIC_PREFIXES.some(
-      (p) => pathname === p.replace(/\/$/, "") || pathname.startsWith(p),
-    )
-  );
-}
 
 function securityHeaders(nonce: string): Record<string, string> {
   const isProduction = env.NODE_ENV === "production";
@@ -45,6 +32,16 @@ function withHeaders(
   return response;
 }
 
+/**
+ * Sends the request to the Python API, whose addresses are the same as here.
+ * All headers go along, so the API sees the browser's Origin, and the client
+ * address that Caddy put in X-Forwarded-For.
+ */
+function toApi(request: NextRequest): NextResponse {
+  const { pathname, search } = request.nextUrl;
+  return NextResponse.rewrite(new URL(pathname + search, env.API_INTERNAL_URL));
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const nonce = generateNonce();
@@ -52,22 +49,20 @@ export function proxy(request: NextRequest) {
   const isPageRequest = request.method === "GET" || request.method === "HEAD";
   const isApi = pathname.startsWith("/api/");
 
-  if (isPageRequest && !isApi && !isPublic(pathname)) {
-    if (!hasSessionCookie(request)) {
-      const url = request.nextUrl.clone();
-      url.pathname = LOGIN_PATH;
-      url.search = `?callbackUrl=${encodeURIComponent(pathname + search)}`;
-      return withHeaders(NextResponse.redirect(url), headers);
-    }
-    if (
-      pathname !== CHANGE_PASSWORD_PATH &&
-      hasMustChangeHint(request.cookies.get(MUST_CHANGE_COOKIE)?.value)
-    ) {
-      const url = request.nextUrl.clone();
-      url.pathname = CHANGE_PASSWORD_PATH;
-      url.search = "";
-      return withHeaders(NextResponse.redirect(url), headers);
-    }
+  if (PUBLIC_API_AUTH_PATHS.includes(pathname)) {
+    return withHeaders(toApi(request), headers);
+  }
+
+  if (
+    isPageRequest &&
+    !isApi &&
+    pathname !== LOGIN_PATH &&
+    !request.cookies.has(SESSION_COOKIE)
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = LOGIN_PATH;
+    url.search = `?callbackUrl=${encodeURIComponent(pathname + search)}`;
+    return withHeaders(NextResponse.redirect(url), headers);
   }
 
   const requestHeaders = new Headers(request.headers);
