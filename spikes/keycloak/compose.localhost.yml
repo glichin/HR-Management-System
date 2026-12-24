@@ -1,0 +1,11 @@
+# Proof 4, second half: no Caddy, everything on http://localhost.
+services:
+  keycloak:
+    ports: ["127.0.0.1:18080:8080"]
+    environment:
+      KC_HOSTNAME: http://localhost:18080/auth
+  api:
+    ports: ["127.0.0.1:18000:8000"]
+    environment:
+      PUBLIC_URL: http://localhost:18000
+      ISSUER: http://localhost:18080/auth/realms/hr

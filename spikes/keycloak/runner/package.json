@@ -1,0 +1,11 @@
+{
+  "name": "hr-kc-proof-runner",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2",
+    "playwright": "1.65.2",
+    "server-only": "0.0.1",
+    "tsx": "4.23.15"
+  }
+}
