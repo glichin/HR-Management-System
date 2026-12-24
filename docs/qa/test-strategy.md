@@ -32,17 +32,17 @@ All commands run from `web/`.
 ### 2.3 E2E
 
 - Specs are one file per area under `web/tests/e2e`. Page objects live in `web/tests/support/pages/` and use roles, labels and visible text only.
-- Fixtures sign in through `POST /api/auth/sign-in/username`. The login form itself is covered in `auth.spec.ts`.
-- `web/tests/support/db/reset.ts` truncates every table except `_prisma_migrations`, runs `prisma/seed.ts`, then loads `qa-fixtures.sql`. It refuses databases not named `*_test` or `*_it`. `E2E_DB_RESET=0` skips the reset.
+- They run against the whole stack from `docker-compose.yml`: web, api, Keycloak and Postgres. `web/tests/compose.yml` adds a database port, and `web/tests/stack.env` holds ports and throwaway secrets.
+- Fixtures sign in through Keycloak's form without a page. The pages themselves are covered in `auth.spec.ts` and `password.spec.ts`.
+- `screenshots.spec.ts` takes pictures of the sign-in and change-password pages, light and dark, desktop and phone. CI uploads them as `sign-in-screenshots`.
+- `web/tests/support/db/reset.ts` truncates every table except `_prisma_migrations`, runs `prisma/seed.ts`, then loads `qa-fixtures.sql` and replaces all users in Keycloak. It refuses databases not named `*_test` or `*_it`. `E2E_DB_RESET=0` skips the reset.
 - Specs are parallel-safe: created records get unique names (`uid()`), and a test that changes a user changes that user's own fixture account. Every fixture account uses the password `QaPass#2026`.
-- Each browser context sends its own `X-Forwarded-For`, so Better Auth's per-IP and per-username limits apply per test.
-- `@backend` specs run only when `E2E_BACKEND=1`. CI sets it.
-- `BETTER_AUTH_URL` must equal the browser origin, or Better Auth returns 403 on a mismatched Origin.
+- `BETTER_AUTH_URL` must equal the browser origin, or the API refuses writes. Use `localhost`, not `127.0.0.1`, or the browser drops the session cookie.
 
 ```bash
-export DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/hr_web_test
-cd web && npx prisma migrate deploy
-E2E_BACKEND=1 npm run test:e2e
+docker compose --env-file web/tests/stack.env -f docker-compose.yml \
+  -f web/tests/compose.yml up -d --build --wait web
+cd web && npm run test:e2e
 ```
 
 ## 3. Non-functional gates
@@ -53,4 +53,4 @@ E2E_BACKEND=1 npm run test:e2e
 
 ## 4. CI
 
-`.github/workflows/ci.yml` runs `web / lint, typecheck, unit tests`, `web / build`, `web / integration tests (Postgres)`, `web / e2e (Playwright)` and `web / docker build` on every pull request.
+`.github/workflows/ci.yml` runs `web / lint, typecheck, unit tests`, `web / build`, `web / integration tests (Postgres)`, `web / docker build`, `e2e / Playwright against the whole stack`, the `api` jobs and `keycloak / images, setup, security settings` on every pull request.

@@ -13,9 +13,8 @@ deployment topology and the launch runbook.
 | UI         | React 19.3, Tailwind CSS 4.3, shadcn/ui (`base-nova`, Base UI)                         |
 | Language   | TypeScript 6.0, `strict` + `noUncheckedIndexedAccess`                                  |
 | Data       | Prisma ORM 7.10 (`prisma-client` generator, `@prisma/adapter-pg`)                      |
-| Auth       | Better Auth 1.7 + `@better-auth/prisma-adapter`                                        |
+| Auth       | Keycloak through the Python API ([`src/auth`](src/auth/README.md))                     |
 | Validation | Zod 4                                                                                  |
-| Passwords  | `@node-rs/argon2` (argon2id only)                                                      |
 | Dates      | date-fns 4. Stored in UTC, rendered in the viewer's browser zone; server runs `TZ=UTC` |
 | Tests      | Vitest 5 (unit + integration projects), Playwright 1.65 (e2e)                          |
 | Lint       | ESLint 9 flat config (`eslint-config-next`) + Prettier 3                               |
@@ -25,22 +24,19 @@ deployment topology and the launch runbook.
 Prerequisites: Node 26 (`nvm use` in `web/`), npm, Docker.
 
 ```bash
-# 1. Start Postgres (creates hr_web, hr_web_test on first run)
-docker compose -f compose.dev.yml up -d        # run from the repo root
-
-# 2. Install and configure
+# from the repo root: Postgres (hr_web, hr_web_test), Keycloak, api
+docker compose -f compose.dev.yml up -d --build --wait
 cd web
-npm ci                                         # also runs `prisma generate`
-cp .env.example .env                           # then set BETTER_AUTH_SECRET:
-#   openssl rand -base64 32
-
-# 3. Database
-npm run db:migrate                             # prisma migrate dev
-npm run db:seed                                # dev data (admin / Admin#12345)
-
-# 4. Run
-npm run dev                                    # http://localhost:3000
+npm ci
+cp .env.example .env
+npm run db:migrate
+npm run db:seed                             # dev data (admin / Admin#12345)
+npm run dev-logins                          # the same logins in Keycloak
+npm run dev                                 # http://localhost:3000
 ```
+
+`dev-logins` repeats the seed for Keycloak: every seeded login gets its password
+back. Run it again after each `db:seed`.
 
 ## Scripts
 
@@ -53,31 +49,22 @@ npm run dev                                    # http://localhost:3000
 | `typecheck`               | `next typegen && tsc --noEmit`                                      |
 | `test`                    | Vitest **unit** project (no DB)                                     |
 | `test:integration`        | Vitest **integration** project (needs `DATABASE_URL`)               |
-| `test:e2e`                | Playwright (`tests/e2e`; dev server locally, standalone in CI)      |
+| `test:e2e`                | Playwright (`tests/e2e`) against the stack in `tests/compose.yml`   |
 | `db:migrate`              | `prisma migrate dev` (create and apply migrations locally)          |
 | `db:migrate:deploy`       | `prisma migrate deploy` (CI / production)                           |
 | `db:seed`                 | `prisma db seed` → `tsx prisma/seed.ts`                             |
 | `db:studio`               | Prisma Studio                                                       |
 | `db:generate`             | Regenerate the Prisma client into `src/generated/prisma`            |
-| `create-admin`            | Create the first HR admin (idempotent; see below)                   |
+| `dev-logins`              | Put the seeded logins into the development Keycloak                 |
+| `api-client`              | Copy the API's client to `src/generated/api` (runs by itself)       |
 
 ## First HR admin
 
-A fresh database has no users. `npm run create-admin` creates an ACTIVE
-employee plus an `HR_ADMIN` login with the password you give it (no forced
-change). It reuses `AccountAdminApi.createLoginAccount`, runs in one
-transaction, and needs the same environment as the app (`DATABASE_URL`,
-`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`; `.env` is loaded).
+On a database without the seed. Shows a temporary password once:
 
 ```bash
-CREATE_ADMIN_PASSWORD='a-strong-password' npm run create-admin -- --username admin
-# optional: --first-name, --last-name, --email (or CREATE_ADMIN_* env vars)
+docker compose -f compose.dev.yml exec api python -m hr_api.create_admin --username admin
 ```
-
-Pass the password through `CREATE_ADMIN_PASSWORD` rather than `--password`
-so it stays out of shell history. It is never printed. Re-running with an
-existing HR admin's username changes nothing (the password is not reset); a
-username that belongs to a non-admin is refused.
 
 ## Environment variables
 
@@ -88,8 +75,8 @@ read `process.env` directly.
 | Variable                 | Required       | Example                                                                                                           |
 | ------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`           | yes            | `postgresql://hr_web_app:changeme_web@localhost:5432/hr_web`                                                      |
-| `BETTER_AUTH_SECRET`     | yes            | 32+ random chars (`openssl rand -base64 32`)                                                                      |
 | `BETTER_AUTH_URL`        | yes            | `http://localhost:3000`                                                                                           |
+| `API_INTERNAL_URL`       | yes            | `http://localhost:8000`. The Python API, as this server reaches it                                                |
 | `TZ`                     | no             | `UTC`. Fixed in Docker, compose and CI; keep it in `.env` so `npm run dev` matches. There is no company time zone |
 | `LOG_LEVEL`              | no             | `info` (default)                                                                                                  |
 | `MCP_ENABLED`            | no             | `false` (default). Hard gate for the MCP server (ADR-0010); HR admins also have to switch it on in-app            |
@@ -110,7 +97,7 @@ To add a variable, update `src/env.ts`, `.env.example`, this table,
 | `src/app/`, `src/components/`                                 | Frontend  | `components/ui/` is managed by `npx shadcn add …` |
 | `src/server/`                                                 | Backend   | Services, `db.ts`, `defineAction`                 |
 | `src/lib/` (all of it, including `utils.ts`)                  | Backend   | `lib/utils.ts` is the shadcn `cn` helper          |
-| `src/auth/`, `src/proxy.ts`, `src/app/api/auth/`              | Security  | Next 16 renamed `middleware.ts` to `proxy.ts`     |
+| `src/auth/`, `src/proxy.ts`                                   | Security  | Next 16 renamed `middleware.ts` to `proxy.ts`     |
 | `src/contracts/`                                              | Architect | Shared types and contracts                        |
 | `prisma/`                                                     | Data      | Schema, migrations, `seed.ts`                     |
 | `tests/unit`, `tests/integration`, `tests/e2e`                | QA        | Unit tests may also be co-located as `*.test.ts`  |
@@ -121,7 +108,6 @@ To add a variable, update `src/env.ts`, `.env.example`, this table,
 | Module                                                                                                  | Allowed only in                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `@prisma/client`, `@prisma/adapter-*`, `@/server/db`, `@/generated/prisma/*` (and their relative forms) | `src/server/**`, `src/auth/**`, `tests/integration/**`, `prisma/**` |
-| `better-auth`, `better-auth/*`, `@better-auth/*`                                                        | `src/auth/**`, `src/app/api/auth/**`                                |
 
 **Contracts:** the local rule `hr/contracts-imports` allows files in
 `src/contracts/**` to use only `import type { … }` from other contract files
@@ -198,7 +184,7 @@ Platform reviews changes to `package.json` (see `.github/CODEOWNERS`).
 ```bash
 docker build -t hr-web --build-context api-client=api/client/src ./web                         # runtime image
 docker build -t hr-web-migrate --build-context api-client=api/client/src --target migrator ./web
-docker compose up -d --build                         # from repo root: db + migrate + web on :3001
+docker compose up -d --build                         # from repo root: the whole stack, web on :3001
 ```
 
 Migrations run in the separate `migrator` image (`prisma migrate deploy`), not

@@ -14,6 +14,7 @@ Founder decisions:
 - **2026-12-24:** the minimum host for the Python and Keycloak release is **8 GB** of memory, up from 4 GB, to make room for Keycloak. v1.0.x keeps its 4 GB minimum.
 - **2026-12-24:** **one release at the end** is accepted. Until then v1.0.x gets only security and bug fixes.
 - **2026-12-24:** the release ships with a **setup script, ready-made images and automatic setup steps** (section 9). They are part of phase 7.
+- **2026-12-24:** **Keycloak is the default on `main`.** Phases 1 and 2 land together, without a Compose profile, an on/off switch or a time in which it runs beside Better Auth.
 
 How far the reasons for Python carry today:
 
@@ -178,8 +179,8 @@ We port **area by area** instead of rewriting in one go: each step is tested aga
 | Phase | Content | Size |
 |---|---|---|
 | 0. Foundation and proofs (**done** 2026-12-24) | `api/` skeleton, CI, error format, audit writer, generated client, authorization matrix, the proofs below | M |
-| 1. Keycloak | Container, database, `setup` job, realm, theme, Caddy, sign-in, sessions, sign-out. Off by default beside Better Auth. | L |
-| 2. Accounts and employees | Create, reset, terminate, job worker, reconciliation, user import, `create-admin`, employees. Switches to Keycloak and deletes Better Auth. | L |
+| 1. Keycloak | Container, database, `setup` job, realm, theme, Caddy, sign-in, sessions, sign-out. Built off by default, turned on together with phase 2 (founder decision, 2026-12-24). | L |
+| 2. Accounts and employees | Create, reset, terminate, job worker, reconciliation, user import, `create-admin`, employees. Lands together with phase 1: Keycloak becomes the only sign-in and Better Auth is deleted. | L |
 | 3. Simple areas | Departments, positions, notices, appraisals | S |
 | 4. Leave | Leave and its email notifications | M |
 | 5. Data and audit | CSV import, export, audit log page | M |
