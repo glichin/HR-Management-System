@@ -4,59 +4,153 @@
 # Production: add compose.prod.yml (Caddy with TLS, only its ports published).
 # Development with `npm run dev`: use compose.dev.yml instead.
 #
-# Needs a host with 8 GB of memory, and in .env (see .env.example): DB_PASS,
-# WEB_DB_PASS, KEYCLOAK_DB_PASS, KEYCLOAK_SETUP_SECRET, KEYCLOAK_CLIENT_SECRET.
-# Use URL-safe values, e.g. `openssl rand -hex 32`, because the database
-# passwords are embedded in URLs.
+# Needs a host with 8 GB of memory, and the passwords and secrets of .env.example
+# in .env.
 #
-# One Postgres server with two databases, each with a role of its own:
-# ${WEB_DB_NAME:-hr_web} for web and api, `keycloak` for Keycloak. The db-init
-# jobs create them. Only they use the superuser (DB_USER / DB_PASS).
+# The app and Keycloak each have a PostgreSQL database and role of their own:
+# in the built-in container `db`, or on servers outside this stack (APP_DB_HOST,
+# KEYCLOAK_DB_HOST). COMPOSE_PROFILES in .env starts the container and its
+# db-init jobs only for the databases that use them.
 #
-# Start order: db (healthy) -> db-init, keycloak-db-init -> web-migrate, keycloak
-# (healthy) -> keycloak-setup -> api (healthy) -> web
+# Start order: db-check -> db (healthy) -> db-init, keycloak-db-init -> db-ready ->
+# web-migrate, keycloak (healthy) -> keycloak-setup -> api (healthy) -> web
 #
 # Containers run with TZ=UTC. There is no company time zone: timestamps are
 # stored in UTC and rendered in each viewer's browser zone.
 
+x-app-db: &app-db
+  APP_DB_HOST: ${APP_DB_HOST:-postgres}
+  APP_DB_PORT: ${APP_DB_PORT:-5432}
+  APP_DB_NAME: &app-db-name ${APP_DB_NAME:-app}
+  APP_DB_USER: &app-db-user ${APP_DB_USER:-app}
+  APP_DB_PASSWORD: &app-db-password "${APP_DB_PASSWORD:?Set it in .env. Upgrading from v1.0.x? Old name (old default) and new name: DB_USER (hruser) is POSTGRES_USER, DB_PASS is POSTGRES_PASSWORD, WEB_DB_USER (hr_web_app) is APP_DB_USER, WEB_DB_PASS is APP_DB_PASSWORD, WEB_DB_NAME (hr_web) is APP_DB_NAME. See section 5 of docs/platform/deployment.md}"
+  APP_DB_SSLMODE: ${APP_DB_SSLMODE:-prefer}
+  APP_DB_SSL_CA: ${APP_DB_SSL_CA:+/run/app-db-ca.pem}
+
+x-app-db-ca: &app-db-ca
+  type: bind
+  source: ${APP_DB_SSL_CA:-./docker/postgres/no-ca.pem}
+  target: /run/app-db-ca.pem
+  read_only: true
+  bind: { create_host_path: false }
+
+x-keycloak-db: &keycloak-db
+  KEYCLOAK_DB_HOST: ${KEYCLOAK_DB_HOST:-postgres}
+  KEYCLOAK_DB_PORT: ${KEYCLOAK_DB_PORT:-5432}
+  KEYCLOAK_DB_NAME: &keycloak-db-name ${KEYCLOAK_DB_NAME:-keycloak}
+  KEYCLOAK_DB_USER: &keycloak-db-user ${KEYCLOAK_DB_USER:-keycloak}
+  KEYCLOAK_DB_PASSWORD: &keycloak-db-password ${KEYCLOAK_DB_PASSWORD:?Set it in .env, e.g. to the output of openssl rand -hex 32. Upgrading from v1.0.x? See section 5 of docs/platform/deployment.md}
+  KEYCLOAK_DB_SSLMODE: ${KEYCLOAK_DB_SSLMODE:-prefer}
+  KEYCLOAK_DB_SSL_CA: ${KEYCLOAK_DB_SSL_CA:+/run/keycloak-db-ca.pem}
+
+x-keycloak-db-ca: &keycloak-db-ca
+  type: bind
+  source: ${KEYCLOAK_DB_SSL_CA:-./docker/postgres/no-ca.pem}
+  target: /run/keycloak-db-ca.pem
+  read_only: true
+  bind: { create_host_path: false }
+
 services:
-  db:
+  # Refuses database settings that cannot work, before anything is changed.
+  db-check:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB:       postgres
-      POSTGRES_USER:     ${DB_USER:-hruser}
-      POSTGRES_PASSWORD: ${DB_PASS:?DB_PASS must be set}
+      <<: [*app-db, *keycloak-db]
+      POSTGRES_USER: &postgres-user ${POSTGRES_USER:-postgres}
+      # Only whether it is there.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:+set}
+      KEYCLOAK_SETUP_SECRET: &setup-secret ${KEYCLOAK_SETUP_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32. Upgrading from v1.0.x? See section 5 of docs/platform/deployment.md}
+      KEYCLOAK_CLIENT_SECRET: &client-secret ${KEYCLOAK_CLIENT_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32. Upgrading from v1.0.x? See section 5 of docs/platform/deployment.md}
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+    volumes:
+      - ./docker/postgres:/scripts:ro
+      - *app-db-ca
+      - *keycloak-db-ca
+    entrypoint: ["sh", "/scripts/check-settings.sh"]
+    command: []
+    restart: "no"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # The built-in database, `postgres` on the network. The service keeps its name
+  # from v1.0.x: under another name an upgrade would start a second server on the
+  # same files.
+  db:
+    image: postgres:16-alpine
+    profiles: [app-db-postgres, keycloak-db-postgres]
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: *postgres-user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5442}:5432"
+    networks:
+      default:
+        aliases: [postgres]
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-hruser} -d postgres"]
+      # The server answers on TCP only after a new volume is set up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
+      start_interval: 1s
+    depends_on:
+      db-check:
+        condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 2g
 
-  # Creates or updates the web role and database. Idempotent, and safe on an
-  # existing volume, where initdb scripts never run.
+  # Creates or updates the app's role and database in the built-in container.
+  # Idempotent, and safe on an existing volume, where initdb scripts never run.
   db-init:
     image: postgres:16-alpine
+    profiles: [app-db-postgres]
     environment:
       PGHOST: db
-      PGUSER: ${DB_USER:-hruser}
-      PGPASSWORD: ${DB_PASS}
+      PGUSER: *postgres-user
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
       PGDATABASE: postgres
-      WEB_DB_USER: ${WEB_DB_USER:-hr_web_app}
-      WEB_DB_PASS: ${WEB_DB_PASS:?Set it in .env, e.g. to the output of openssl rand -hex 32}
-      WEB_DB_NAMES: ${WEB_DB_NAME:-hr_web}
+      WEB_DB_USER: *app-db-user
+      WEB_DB_PASS: *app-db-password
+      WEB_DB_NAMES: *app-db-name
       WEB_DB_CREATEDB: "0"
     volumes:
-      - ./docker/postgres/create-web-dbs.sh:/scripts/create-web-dbs.sh:ro
+      - ./docker/postgres:/scripts:ro
     command: ["sh", "/scripts/create-web-dbs.sh"]
     depends_on:
       db:
         condition: service_healthy
     restart: "no"
+
+  # The way on for the app and Keycloak. Compose ignores a failed job that may be
+  # switched off, so this signs in to the built-in database once more.
+  db-ready:
+    image: postgres:16-alpine
+    environment:
+      <<: [*app-db, *keycloak-db]
+    volumes:
+      - ./docker/postgres:/scripts:ro
+    entrypoint: ["sh", "/scripts/check-settings.sh", "built-in"]
+    command: []
+    depends_on:
+      db-check:
+        condition: service_completed_successfully
+      db-init:
+        condition: service_completed_successfully
+        required: false
+      keycloak-db-init:
+        condition: service_completed_successfully
+        required: false
+    restart: "no"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # Applies Prisma migrations (`prisma migrate deploy`) then exits.
   web-migrate:
@@ -66,10 +160,11 @@ services:
       target: migrator
     image: hr-web-migrate:latest
     environment:
-      DATABASE_URL: &database-url postgresql://${WEB_DB_USER:-hr_web_app}:${WEB_DB_PASS}@db:5432/${WEB_DB_NAME:-hr_web}
+      <<: *app-db
       TZ: UTC
+    volumes: [*app-db-ca]
     depends_on:
-      db-init:
+      db-ready:
         condition: service_completed_successfully
     restart: "no"
     mem_limit: 512m
@@ -84,7 +179,7 @@ services:
       - "127.0.0.1:${WEB_PORT:-3001}:3000"
     environment:
       # The app refuses to boot if these are missing or invalid (src/env.ts).
-      DATABASE_URL: *database-url
+      <<: *app-db
       # The address of the app in the browser. The name is from v1.0.x.
       BETTER_AUTH_URL: &app-url ${BETTER_AUTH_URL:-http://localhost:3001}
       API_INTERNAL_URL: http://api:8000
@@ -103,6 +198,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+    volumes: [*app-db-ca]
     depends_on:
       api:
         condition: service_healthy
@@ -121,13 +217,14 @@ services:
     # Asks often while starting, because web waits for it.
     healthcheck: { start_period: 60s, start_interval: 2s }
     environment: &api-env
-      DATABASE_URL: *database-url
+      <<: *app-db
       LOG_LEVEL: ${LOG_LEVEL:-info}
       BETTER_AUTH_URL: *app-url
       # The address of Keycloak in the browser.
       KEYCLOAK_PUBLIC_URL: &keycloak-url ${KEYCLOAK_PUBLIC_URL:-http://localhost:${KEYCLOAK_PORT:-8080}/auth}
       KEYCLOAK_INTERNAL_URL: &keycloak-internal-url http://keycloak:8080/auth
-      KEYCLOAK_CLIENT_SECRET: &client-secret ${KEYCLOAK_CLIENT_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32}
+      KEYCLOAK_CLIENT_SECRET: *client-secret
+    volumes: [*app-db-ca]
     depends_on:
       import-users:
         condition: service_completed_successfully
@@ -145,6 +242,7 @@ services:
     image: hr-api:latest
     command: ["python", "-m", "hr_api.import_users"]
     environment: *api-env
+    volumes: [*app-db-ca]
     depends_on:
       web-migrate:
         condition: service_completed_successfully
@@ -158,17 +256,18 @@ services:
 
   # --- Keycloak: docs/platform/keycloak.md ------------------------------------
 
-  # Creates the `keycloak` role and database, also on existing volumes.
+  # Creates Keycloak's role and database in the built-in container.
   keycloak-db-init:
     image: postgres:16-alpine
+    profiles: [keycloak-db-postgres]
     environment:
       PGHOST: db
-      PGUSER: ${DB_USER:-hruser}
-      PGPASSWORD: ${DB_PASS}
+      PGUSER: *postgres-user
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
       PGDATABASE: postgres
-      KEYCLOAK_DB_PASS: &keycloak-db-pass ${KEYCLOAK_DB_PASS:?Set it in .env, e.g. to the output of openssl rand -hex 32}
-      KEYCLOAK_SETUP_SECRET: &setup-secret ${KEYCLOAK_SETUP_SECRET:?Set it in .env, e.g. to the output of openssl rand -hex 32}
-      KEYCLOAK_CLIENT_SECRET: *client-secret
+      KEYCLOAK_DB_USER: *keycloak-db-user
+      KEYCLOAK_DB_PASSWORD: *keycloak-db-password
+      KEYCLOAK_DB_NAME: *keycloak-db-name
     volumes:
       - ./docker/postgres:/scripts:ro
     command: ["sh", "/scripts/create-keycloak-db.sh"]
@@ -184,13 +283,13 @@ services:
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     environment:
-      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
-      KC_DB_PASSWORD: *keycloak-db-pass
+      <<: *keycloak-db
       # Used once, on an empty database. keycloak-setup deletes this account.
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: *setup-secret
       KC_HOSTNAME: *keycloak-url
+    volumes: [*keycloak-db-ca]
     depends_on:
-      keycloak-db-init:
+      db-ready:
         condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 2g

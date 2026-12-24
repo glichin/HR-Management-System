@@ -74,7 +74,8 @@ read `process.env` directly.
 
 | Variable                 | Required       | Example                                                                                                           |
 | ------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`           | yes            | `postgresql://hr_web_app:changeme_web@localhost:5432/hr_web`                                                      |
+| `DATABASE_URL`           | in development | `postgresql://hr_web_app:changeme_web@localhost:5432/hr_web`                                                      |
+| `APP_DB_*`               | in Docker      | Set by compose instead of `DATABASE_URL` ([settings](../docs/platform/deployment.md#2-databases))                 |
 | `BETTER_AUTH_URL`        | yes            | `http://localhost:3000`                                                                                           |
 | `API_INTERNAL_URL`       | yes            | `http://localhost:8000`. The Python API, as this server reaches it                                                |
 | `TZ`                     | no             | `UTC`. Fixed in Docker, compose and CI; keep it in `.env` so `npm run dev` matches. There is no company time zone |

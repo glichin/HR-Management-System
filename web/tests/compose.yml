@@ -3,8 +3,8 @@
 #   docker compose --env-file web/tests/stack.env -f docker-compose.yml \
 #     -f web/tests/compose.yml up -d --build --wait web
 #
-# The only difference: the tests reset the database, so it has a port.
+# The only difference: the port of the database, which the tests reset.
 services:
   db:
-    ports:
+    ports: !override
       - "127.0.0.1:${E2E_DB_PORT}:5432"

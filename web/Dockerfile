@@ -36,6 +36,7 @@ ENV NODE_ENV=production \
 RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs migrator
 COPY --chown=migrator:nodejs package.json prisma7.config.ts ./
 COPY --chown=migrator:nodejs prisma ./prisma
+COPY --chown=migrator:nodejs src/db-connection.ts ./src/
 USER migrator
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 

@@ -8,11 +8,12 @@ cd "$(dirname "$0")/../../.."
 
 project=${COMPOSE_PROJECT_NAME:-hr-kc-infra}
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
-export APP_DOMAIN=hr.internal DB_USER=hruser WEB_DB_USER=hr_web_app WEB_DB_NAME=hr_web
-DB_PASS=$(secret) WEB_DB_PASS=$(secret) KEYCLOAK_DB_PASS=$(secret)
+export APP_DOMAIN=hr.internal POSTGRES_USER=hruser APP_DB_USER=hr_web_app APP_DB_NAME=hr_web
+export COMPOSE_PROFILES=app-db-postgres,keycloak-db-postgres
+POSTGRES_PASSWORD=$(secret) APP_DB_PASSWORD=$(secret) KEYCLOAK_DB_PASSWORD=$(secret)
 KEYCLOAK_SETUP_SECRET=$(secret) KEYCLOAK_CLIENT_SECRET=$(secret)
-export DB_PASS WEB_DB_PASS KEYCLOAK_DB_PASS KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET
-unset KEYCLOAK_RATE_LIMIT KEYCLOAK_RATE_WINDOW KEYCLOAK_PUBLIC_URL API_INTERNAL_URL COMPOSE_PROFILES COMPOSE_FILE
+export POSTGRES_PASSWORD APP_DB_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET
+unset KEYCLOAK_RATE_LIMIT KEYCLOAK_RATE_WINDOW KEYCLOAK_PUBLIC_URL API_INTERNAL_URL COMPOSE_FILE
 
 # --env-file: never read the .env of a real installation.
 empty=docker/keycloak/test/empty.env
@@ -26,7 +27,7 @@ fail() { echo "FAIL  $1"; exit 1; }
 cleanup() {
   status=$?
   if [ "$status" != 0 ]; then "${prod[@]}" logs --tail 60 keycloak keycloak-setup keycloak-db-init caddy || true; fi
-  if [ -z "${KEEP:-}" ]; then "${prod[@]}" --profile test down -v --timeout 5 >/dev/null 2>&1 || true; fi
+  if [ -z "${KEEP:-}" ]; then "${prod[@]}" --profile "*" down -v --timeout 5 >/dev/null 2>&1 || true; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -39,12 +40,12 @@ echo "PASS  only 80 and 443 are published"
 step "A database from before Keycloak"
 "${prod[@]}" up -d --quiet-pull --wait db
 "${prod[@]}" run --rm -T db-init
-sql "$WEB_DB_USER" "$WEB_DB_PASS" hr_web "create table kept as select 42 as value"
+sql "$APP_DB_USER" "$APP_DB_PASSWORD" hr_web "create table kept as select 42 as value"
 
 step "Secrets are checked before Keycloak starts"
-if KEYCLOAK_CLIENT_SECRET=short "${prod[@]}" run --rm -T keycloak-db-init; then fail "a short secret was accepted"; fi
+if KEYCLOAK_CLIENT_SECRET=short "${prod[@]}" run --rm -T db-check; then fail "a short secret was accepted"; fi
 echo "PASS  a short secret stops the start"
-for name in WEB_DB_PASS KEYCLOAK_DB_PASS KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET; do
+for name in APP_DB_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_SETUP_SECRET KEYCLOAK_CLIENT_SECRET; do
   if message=$(env -u "$name" "${prod[@]}" config 2>&1 >/dev/null); then fail "started without $name"; fi
   case $message in *"$name is missing a value: Set it in .env"*) ;; *) fail "unclear message: $message" ;; esac
 done
@@ -52,10 +53,10 @@ echo "PASS  a missing secret is named"
 
 step "Add Keycloak"
 "${prod[@]}" up -d --build --quiet-pull --wait keycloak
-[ "$(sql "$WEB_DB_USER" "$WEB_DB_PASS" hr_web "select value from kept")" = 42 ] || fail "app data changed"
-if sql keycloak "$KEYCLOAK_DB_PASS" hr_web "select 1" 2>/dev/null; then fail "keycloak can open hr_web"; fi
-if sql "$WEB_DB_USER" "$WEB_DB_PASS" keycloak "select 1" 2>/dev/null; then fail "the app can open keycloak"; fi
-[ "$(sql keycloak "$KEYCLOAK_DB_PASS" keycloak "select rolsuper or rolcreaterole or rolcreatedb from pg_roles where rolname = current_user")" = f ] || fail "keycloak role has too many rights"
+[ "$(sql "$APP_DB_USER" "$APP_DB_PASSWORD" hr_web "select value from kept")" = 42 ] || fail "app data changed"
+if sql keycloak "$KEYCLOAK_DB_PASSWORD" hr_web "select 1" 2>/dev/null; then fail "keycloak can open hr_web"; fi
+if sql "$APP_DB_USER" "$APP_DB_PASSWORD" keycloak "select 1" 2>/dev/null; then fail "the app can open keycloak"; fi
+[ "$(sql keycloak "$KEYCLOAK_DB_PASSWORD" keycloak "select rolsuper or rolcreaterole or rolcreatedb from pg_roles where rolname = current_user")" = f ] || fail "keycloak role has too many rights"
 echo "PASS  separate database and role on the existing volume"
 [ -z "$("${prod[@]}" ps --format '{{range .Publishers}}{{if .PublishedPort}}{{.PublishedPort}} {{end}}{{end}}' keycloak | tr -d ' ')" ] || fail "Keycloak publishes a port"
 echo "PASS  Keycloak publishes no port, 7800 included"
@@ -69,7 +70,7 @@ step "Setup twice"
 
 step "Restart Keycloak"
 "${prod[@]}" up -d --force-recreate --no-deps --wait keycloak
-left=$(sql keycloak "$KEYCLOAK_DB_PASS" keycloak "select count(*) from user_entity u join realm r on r.id = u.realm_id where r.name = 'master' and u.username <> 'service-account-hr-setup'")
+left=$(sql keycloak "$KEYCLOAK_DB_PASSWORD" keycloak "select count(*) from user_entity u join realm r on r.id = u.realm_id where r.name = 'master' and u.username <> 'service-account-hr-setup'")
 [ "$left" = 0 ] || fail "$left administrator(s) left in the master realm"
 echo "PASS  hr-setup is the only account in the master realm, also after a restart"
 

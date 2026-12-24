@@ -10,5 +10,5 @@ export const BASE_URL =
   process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${env("WEB_PORT")}`;
 export const DATABASE_URL =
   process.env.DATABASE_URL ??
-  `postgresql://hr_web_app:${env("WEB_DB_PASS")}@localhost:${env("E2E_DB_PORT")}/${env("WEB_DB_NAME")}`;
+  `postgresql://app:${env("APP_DB_PASSWORD")}@localhost:${env("E2E_DB_PORT")}/${env("APP_DB_NAME")}`;
 export const DB_RESET = process.env.E2E_DB_RESET !== "0";

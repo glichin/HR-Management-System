@@ -14,6 +14,7 @@ Founder decisions:
 - **2026-12-24:** the minimum host for the Python and Keycloak release is **8 GB** of memory, up from 4 GB, to make room for Keycloak. v1.0.x keeps its 4 GB minimum.
 - **2026-12-24:** **one release at the end** is accepted. Until then v1.0.x gets only security and bug fixes.
 - **2026-12-24:** the release ships with a **setup script, ready-made images and automatic setup steps** (section 9). They are part of phase 7.
+- **2026-12-24:** self-hosters can **bring their own PostgreSQL**, for the app and for Keycloak separately, set in `.env` (section 9).
 - **2026-12-24:** **Keycloak is the default on `main`.** Phases 1 and 2 land together, without a Compose profile, an on/off switch or a time in which it runs beside Better Auth.
 
 How far the reasons for Python carry today:
@@ -225,6 +226,7 @@ Sign-in comes first because it carries the most risk and because Python then nev
 | **Clustering** | By default even a single Keycloak starts clustering and opens port 7800. The proofs turned that off with `KC_CACHE=local`, which Keycloak [intends for development and testing only](https://www.keycloak.org/server/caching). Phase 1 confirms it for a single node or keeps the default, with 7800 on the internal network only. |
 | **Startup** | One more service to wait for on first start and upgrade. We publish a [pre-built, optimised image](https://www.keycloak.org/server/containers) with our theme. |
 | **Database** | A separate `keycloak` database and role on the same server, created by `db-init`. [Postgres 16 is supported](https://www.keycloak.org/server/db#_supported_databases). A separate database keeps each role out of the other's tables. |
+| **Own PostgreSQL** | `APP_DB_*` and `KEYCLOAK_DB_*` in `.env` name each database's host, port, name, role, password and SSL mode. The host `postgres` is the built-in container, which starts only if one of them uses it. An outside server needs no superuser. Details and the new names of the v1.0.x settings: [deployment.md](../../platform/deployment.md#2-databases). |
 | **Backups** | **Passwords now live in the `keycloak` database.** A backup of `hr_web` alone no longer restores sign-in. Both are dumped together and restored together, with a copy of `.env` kept in a safe place. Reconciliation reports small gaps between them. |
 | **Settings** | Three new secrets: Keycloak's database password, the API's client secret and the `setup` secret. `BETTER_AUTH_URL` keeps its name. `BETTER_AUTH_SECRET` is no longer used but stays in `.env`, because a rollback needs it. |
 | **Own reverse proxy** | Operators who do not use our Caddy must add the `/auth` route and a rate limit themselves. Their proxy must overwrite the `X-Forwarded-*` headers, and `KC_PROXY_TRUSTED_ADDRESSES` must name the address Keycloak sees it from. `./setup.sh --own-proxy` leaves Caddy out, sets `BETTER_AUTH_URL` to the public address and prints what the proxy must do. `web` and Keycloak are then published on `127.0.0.1` only. |
@@ -240,17 +242,17 @@ Sign-in comes first because it carries the most risk and because Python then nev
 
 1. **Check** Docker, the Compose version and memory. An "8 GB" server reports slightly less, so the limit is 7 GiB of total memory. If a check fails, it stops before changing anything.
 2. **Ask** for the domain and admin username, or take them as options. Without a terminal it never waits for input: a missing option is an error.
-3. **Write `.env`** with mode 600, through a temporary file and a rename, so a stopped run leaves no half-written file. It adds missing settings and random, URL-safe secrets and **never changes an existing value**. It also sets `COMPOSE_FILE`, so a plain `docker compose` command [includes `compose.prod.yml`](https://docs.docker.com/compose/how-tos/environment-variables/envvars/). On a new install it refuses the placeholder secrets from `.env.example`.
+3. **Write `.env`** with mode 600, through a temporary file and a rename, so a stopped run leaves no half-written file. It adds missing settings and random secrets and **never changes an existing value**. For a `.env` of v1.0.x it copies the old database values to the new names. With an outside database it asks for the `APP_DB_*` or `KEYCLOAK_DB_*` values and makes up no password. It also sets `COMPOSE_FILE`, so a plain `docker compose` command [includes `compose.prod.yml`](https://docs.docker.com/compose/how-tos/environment-variables/envvars/). On a new install it refuses the placeholder secrets from `.env.example`.
 4. **Start** with `docker compose up -d` and wait for healthy, with a time limit. On failure it names the service and the command that shows its log.
 5. **Create the first admin** if there is none, and show the temporary password once. The password goes to `create-admin` on standard input, never as an argument. Without a terminal it goes to a new file readable only by the owner, because CI keeps output as a log. If a run stopped before showing it, the next run offers a new one, as long as that admin has never signed in.
 
 ### Lost or changed secrets
 
-Database passwords and Keycloak's client secrets also live in the database volume, so editing `.env` later is not always enough. If the volume exists but `DB_PASS` is missing from `.env`, the script stops and explains instead of generating a new one.
+Database passwords and Keycloak's client secrets also live in the database volume, so editing `.env` later is not always enough. If the volume exists but `POSTGRES_PASSWORD` is missing from `.env`, the script stops and explains instead of generating a new one.
 
 | Secret | If lost or changed after the first start |
 |---|---|
-| `DB_PASS` (superuser) | Read [only when the volume is empty](https://hub.docker.com/_/postgres). A new value must also be set with `ALTER ROLE` inside the `db` container. |
+| `POSTGRES_PASSWORD` (superuser) | Read [only when the volume is empty](https://hub.docker.com/_/postgres). A new value must also be set with `ALTER ROLE` inside the `db` container. |
 | App and Keycloak database passwords | Put a new value in `.env` and run `docker compose up -d`. `db-init` sets role passwords on every run. |
 | API client secret | The same. The `setup` job sets it on every run. |
 | `setup` secret | The `setup` job fails and names this step: stop Keycloak, create a temporary account with its [recovery command](https://www.keycloak.org/server/bootstrap-admin-recovery) and let the job set a new one. |
@@ -294,7 +296,7 @@ db (healthy) → db-init → migrate → keycloak (healthy) → setup → api (h
 
 The jobs then create the Keycloak database, add the new columns and import the users. Everyone signs in once more. MCP access tokens keep working.
 
-Operators who prefer not to use the script add the secrets by hand and run `docker compose up -d`. If a secret is missing, Compose stops with its name before changing anything. **The plain command cannot ask about a backup**, so the release notes and upgrade docs put that step first. Later upgrades are: back up, check out the tag, then the script or the plain command.
+Operators who prefer not to use the script add the secrets by hand and run `docker compose up -d`. If a setting is missing or has only its v1.0.x name, Compose stops and names it before changing anything. **The plain command cannot ask about a backup**, so the release notes and upgrade docs put that step first. Later upgrades are: back up, check out the tag, then the script or the plain command.
 
 With their own proxy, operators add the `/auth` route and rate limit before step 5 and use `--own-proxy`. Without that option the script keeps the Compose files the running install uses, and asks if it cannot tell.
 

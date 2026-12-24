@@ -23,7 +23,7 @@ This describes `main`, the unreleased next version. To install or run **v1.0.2**
        │   │  api (Python)  │    │
        │   └──────┬─────────┘    │
    ┌───▼──────────▼──────────────▼───┐
-   │  Postgres 16                    │  databases hr_web and keycloak
+   │  PostgreSQL                     │  two databases, built in or your own
    └────────────────┬────────────────┘
                     │ nightly pg_dump of both
           ┌─────────▼──────────┐
@@ -31,8 +31,8 @@ This describes `main`, the unreleased next version. To install or run **v1.0.2**
           └────────────────────┘
 ```
 
-Jobs run before the services on every `up` and exit: `db-init`, `web-migrate`,
-`keycloak-db-init`, `keycloak-setup` and `import-users`
+Jobs run before the services on every `up` and exit: `db-check`, `db-init`,
+`keycloak-db-init`, `db-ready`, `web-migrate`, `keycloak-setup` and `import-users`
 ([Keycloak](keycloak.md)).
 
 **Host:** a single Linux VM with Docker Engine and the Compose plugin, at
@@ -52,7 +52,8 @@ ports of `web` and `keycloak` (`ports: !reset []`) and derives `BETTER_AUTH_URL`
   automatically and redirects HTTP to HTTPS. It sends HSTS
   (`max-age=31536000; includeSubDomains`), `nosniff` and a referrer policy.
 - `BETTER_AUTH_URL` must equal the public `https://` origin.
-- Only Caddy publishes ports (80, 443/tcp, 443/udp). `web`, `api`,
+- Only Caddy publishes ports (80, 443/tcp, 443/udp). Without `compose.prod.yml`,
+  the built-in database is on `127.0.0.1:$POSTGRES_PORT` as well. `web`, `api`,
   `keycloak` and `db` are reachable only on internal Docker networks.
 - Caddy limits sign-in attempts per client address, and Keycloak locks a login
   after repeated failures. Settings: [keycloak.md](keycloak.md#in-production).
@@ -75,20 +76,16 @@ ports of `web` and `keycloak` (`ports: !reset []`) and derives `BETTER_AUTH_URL`
   `X-Forwarded-For` it likes, and the rate limits of `/api/mcp` believe it. The base
   `docker-compose.yml` therefore publishes `web` on `127.0.0.1` only.
 
-**Database roles:**
+**Database roles** (which databases, and your own server: [section 2](#2-databases)):
 
-- The Postgres superuser (`DB_USER`/`DB_PASS`) is used only by `db-init`
-  and `keycloak-db-init`.
-- The app connects as **`hr_web_app`** (`WEB_DB_USER`/`WEB_DB_PASS`).
-  It is a `NOSUPERUSER NOCREATEDB NOCREATEROLE` login role that owns only
-  the `hr_web` database. On PG15+ that also makes it owner of the database's
-  `public` schema, so `prisma migrate deploy` can run DDL.
-- The `db-init` job ([`docker/postgres/create-web-dbs.sh`](../../docker/postgres/create-web-dbs.sh))
-  creates the role and database idempotently. It rotates the role's password
-  to `WEB_DB_PASS` on every run and revokes `CONNECT` from `PUBLIC` on
-  `hr_web`. `db-init` is the only service that uses superuser credentials.
-- The app launches with an empty `hr_web`.
-- Revoke `UPDATE`, `DELETE` and `TRUNCATE` on `audit_logs` from `hr_web_app` (or use a separate owner role) so the audit log stays append-only; see [schema decisions §7](../data/schema-decisions.md#7-audit-log-audit_logs-roadmap-b3).
+- In the built-in container, only `db-init` and `keycloak-db-init` sign in as the
+  administrator (`POSTGRES_USER`, `POSTGRES_PASSWORD`).
+- They create one role for the app and one for Keycloak, each
+  `NOSUPERUSER NOCREATEDB NOCREATEROLE` and owner of its own database only. They
+  set the passwords from `.env` on every run, and nobody else may connect.
+- They stop, without changing anything, if the data is in a database of another
+  name or belongs to another role.
+- Revoke `UPDATE`, `DELETE` and `TRUNCATE` on `audit_logs` from the app's role (or use a separate owner role) so the audit log stays append-only; see [schema decisions §7](../data/schema-decisions.md#7-audit-log-audit_logs-roadmap-b3).
 
 **App containers:**
 
@@ -153,7 +150,7 @@ and carries no secrets.
 
 | What                    | How                                                         | Retention         |
 | ----------------------- | ----------------------------------------------------------- | ----------------- |
-| Nightly logical dump    | `pg_dump -Fc` of `hr_web` **and** `keycloak` via cron/sidecar, encrypted, shipped off-host | 30 daily, 12 monthly |
+| Nightly logical dump    | `pg_dump -Fc` of the app's **and** Keycloak's database via cron/sidecar, encrypted, shipped off-host | 30 daily, 12 monthly |
 | Point-in-time recovery  | WAL archiving (e.g. `wal-g` / `pgBackRest`) to object storage | 7–14 days         |
 | Pre-deploy snapshot     | `pg_dump -Fc` of both before every release that contains migrations | 5 most recent     |
 | Restore drill           | Restore the latest dump into a scratch container and run smoke tests | Monthly |
@@ -169,7 +166,75 @@ the Docker logging driver, and the app writes JSON logs at `LOG_LEVEL`. Add
 uptime monitoring on `https://hr.example.com/api/health`, alerts on disk
 usage for the DB volume, and alerts on backup job failure.
 
-## 2. Environments
+On your own database server, backups are your job. The same rules apply.
+
+## 2. Databases
+
+The app and Keycloak each need a PostgreSQL database. Each can be in the built-in
+container or on a server of yours, independently of the other. `.env` says which:
+
+| Setting (`APP_DB_…` for the app, `KEYCLOAK_DB_…` for Keycloak) | Default | |
+| --- | --- | --- |
+| `…_HOST` | `postgres` | `postgres` is the built-in container. Otherwise a host name or IPv4 address that containers can reach, so not `localhost`. |
+| `…_PORT` | `5432` | |
+| `…_NAME`, `…_USER` | `app`, `keycloak` | |
+| `…_PASSWORD` | – | Any characters. Put it in single quotes if it has special ones: Compose replaces `$` otherwise. Inside them, write `'` as `\'`. |
+| `…_SSLMODE` | `prefer` | See below. |
+| `…_SSL_CA` | – | For `verify-full`: path of a PEM file with the server's CA certificates, readable by every user. Without it, the public CAs are trusted. |
+
+The `COMPOSE_PROFILES` line of `.env.example` must be in `.env`, below the hosts. It
+starts the container and its jobs only for the databases that use them.
+`db-check` runs first on every start. It signs in to outside databases once and stops
+the start with a message if a setting cannot work.
+
+| Mode | Encrypted | Server's certificate |
+| --- | --- | --- |
+| `disable` | never | |
+| `prefer` | if the server offers it | not checked |
+| `require` | always, or the connection fails | not checked |
+| `verify-full` | always, or the connection fails | must be from a trusted CA and name the host |
+
+The modes mean the same for the app, the API, the migrations and Keycloak. Use
+`verify-full` when the connection leaves your own network: `require` does not notice
+someone who pretends to be the server.
+
+### Your own server
+
+PostgreSQL 14 or newer (what Keycloak supports). We test with 16. Prepare it once, as
+an administrator:
+
+```sql
+CREATE ROLE app LOGIN PASSWORD '...';
+CREATE DATABASE app OWNER app;
+REVOKE ALL ON DATABASE app FROM PUBLIC;
+
+CREATE ROLE keycloak LOGIN PASSWORD '...';
+CREATE DATABASE keycloak OWNER keycloak;
+REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
+```
+
+If a hosting company's administrator may not do the second command, run
+`GRANT app TO CURRENT_USER;` before it, and the same for `keycloak`.
+
+- **Rights.** No superuser, `CREATEDB`, `CREATEROLE` or extension is needed. A role that
+  does not own its database needs `CONNECT` on it, and `USAGE` and `CREATE` on the schema
+  `public`. It then owns the tables it creates, which later migrations rely on, so do
+  not change the role afterwards.
+- **Connection poolers.** Connect directly, or through a pooler in **session** mode.
+  Transaction mode does not work: the API and the migrations hold locks for a whole
+  session.
+- **Not used:** the built-in container, `POSTGRES_PASSWORD` and `POSTGRES_PORT`, once
+  both databases are outside.
+- **Yours to do:** backups of both databases at the same time, updates, and monitoring.
+
+### Moving to your own server later
+
+Nothing is copied by itself, and an empty outside database gives an empty app. Stop
+`web`, `api` and `keycloak`, dump both databases with `pg_dump -Fc --no-owner`, restore
+them with `pg_restore --no-owner` as the new roles, then change `.env` and start. Compose
+does not stop the old container: `docker compose --profile "*" stop db`. Its volume stays.
+
+## 3. Environments
 
 | Env        | How                                                                 |
 | ---------- | ------------------------------------------------------------------- |
@@ -178,7 +243,7 @@ usage for the DB volume, and alerts on backup job failure.
 | Staging    | Same compose stack as prod on a separate host/DB, restored from an anonymised prod dump |
 | Production | Single Docker host as above                                          |
 
-## 3. Launch runbook
+## 4. Launch runbook
 
 The app is a new product: it starts with an empty database.
 
@@ -212,12 +277,36 @@ The app is a new product: it starts with an empty database.
 
 1. Redeploy the previous release images. Migrations are backward-compatible,
    so only the image changes. **Back to v1.0.x** is only safe for people whose
-   login has not changed since: its password hashes stay in `hr_web`, but
+   login has not changed since: its password hashes stay in the app's database, but
    passwords set in Keycloak are not in them. Keep `BETTER_AUTH_SECRET` in `.env`
    for that.
 2. Post-mortem before attempting again.
 
-## 4. Open questions
+## 5. Upgrade from v1.0.x
+
+The database settings have new names. An unchanged `.env` stops the start before
+anything happens, and the message shows this table. Keep the old values:
+
+| v1.0.x | Its default | Now |
+| --- | --- | --- |
+| `DB_USER` | `hruser` | `POSTGRES_USER` |
+| `DB_PASS` | – | `POSTGRES_PASSWORD` |
+| `WEB_DB_USER` | `hr_web_app` | `APP_DB_USER` |
+| `WEB_DB_PASS` | – | `APP_DB_PASSWORD` |
+| `WEB_DB_NAME` | `hr_web` | `APP_DB_NAME` |
+
+1. Back up the database and `.env`.
+2. Add the new names with the old values. If an old name is not in your `.env`, use its
+   default from the table, **not** the one in `.env.example`.
+3. Add `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_SETUP_SECRET`, `KEYCLOAK_CLIENT_SECRET` and the
+   `COMPOSE_PROFILES` line from `.env.example`. Leave the old lines for a rollback.
+4. Start as in section 4, in the same directory.
+
+With a wrong name the start stops, and `docker compose logs db-init` says which one is
+right. It never makes an empty
+database next to your data.
+
+## 6. Open questions
 
 - Which hostname and certificate source? Is the deployment internal-only
   behind a VPN, or public?

@@ -15,6 +15,11 @@
 #   WEB_DB_NAMES     space-separated databases owned by that role (default hr_web)
 #   WEB_DB_CREATEDB  1 = grant CREATEDB (dev only: `prisma migrate dev` needs
 #                    it for its shadow database). Default 0.
+#   WEB_DB_MARKER    a table that only this kind of database has
+#   WEB_DB_SETTING   prefix of the settings that messages name (default APP_DB)
+#
+# It never creates an empty database next to one that already has the data, and
+# never takes a database from another role. It stops and says so instead.
 #
 # The web role is NOSUPERUSER NOCREATEROLE. It owns only its own databases,
 # so on PG15+ it also owns their `public` schema via pg_database_owner.
@@ -26,6 +31,8 @@ export PGDATABASE="${PGDATABASE:-${POSTGRES_DB:-postgres}}"
 WEB_DB_USER="${WEB_DB_USER:-hr_web_app}"
 WEB_DB_NAMES="${WEB_DB_NAMES:-hr_web}"
 WEB_DB_CREATEDB="${WEB_DB_CREATEDB:-0}"
+WEB_DB_MARKER="${WEB_DB_MARKER:-_prisma_migrations}"
+WEB_DB_SETTING="${WEB_DB_SETTING:-APP_DB}"
 : "${WEB_DB_PASS:?WEB_DB_PASS must be set (password for the web app role)}"
 
 is_safe_ident() {
@@ -42,6 +49,35 @@ done
 if [ "$WEB_DB_CREATEDB" = "1" ]; then createdb_opt=CREATEDB; else createdb_opt=NOCREATEDB; fi
 
 psql_q() { psql -v ON_ERROR_STOP=1 -X -q "$@"; }
+stop() { echo "$*" >&2; echo "Nothing was changed." >&2; exit 1; }
+
+# --- checks, before any change -----------------------------------------------
+if ! psql_q -c "SELECT 1" >/dev/null; then
+  stop "Cannot sign in as the administrator \"$PGUSER\". An existing volume keeps the" \
+    "name and password it was made with: set POSTGRES_USER and POSTGRES_PASSWORD to" \
+    "those. In v1.0.x they were called DB_USER (default hruser) and DB_PASS."
+fi
+for db in $WEB_DB_NAMES; do
+  owner=$(psql_q -tAc "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$db'")
+  case $owner in
+    "$WEB_DB_USER" | "$PGUSER") ;;
+    '')
+      psql_q -tAc "SELECT datname FROM pg_database WHERE datallowconn AND datname <> 'template1'" |
+        while IFS= read -r other; do
+          case " $WEB_DB_NAMES " in *" $other "*) continue ;; esac
+          found=$(PGDATABASE="$other" psql_q -tAc "SELECT to_regclass('public.$WEB_DB_MARKER') IS NOT NULL" </dev/null)
+          if [ "$found" = t ]; then echo "$other"; fi
+        done >/tmp/other-dbs
+      other=$(head -n 1 /tmp/other-dbs)
+      if [ -n "$other" ]; then
+        owner=$(psql_q -tAc "SELECT tableowner FROM pg_tables WHERE tablename = '$WEB_DB_MARKER'" -d "$other")
+        stop "The data is in the database \"$other\", but ${WEB_DB_SETTING}_NAME is \"$db\"." \
+          "Set ${WEB_DB_SETTING}_NAME=$other and ${WEB_DB_SETTING}_USER=$owner."
+      fi
+      ;;
+    *) stop "The database \"$db\" belongs to the role \"$owner\": set ${WEB_DB_SETTING}_USER=$owner." ;;
+  esac
+done
 
 # --- role --------------------------------------------------------------------
 role_exists=$(psql_q -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$WEB_DB_USER'")

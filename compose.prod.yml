@@ -40,6 +40,9 @@ services:
     depends_on:
       - web
 
+  db:
+    ports: !reset []
+
   web:
     ports: !reset []
     environment:
