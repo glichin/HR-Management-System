@@ -55,7 +55,7 @@ navigation, self-service hub and list patterns (U2–U6).
 per group, individual working patterns, carry-over expiry dates, half-day
 public holidays, holiday feeds from the internet, attachments, comments on
 decisions, editing a sent request, requesting leave for someone else, calendar
-feeds, payroll export, kiosk and PWA screens (Bet 2), first-run wizard (Bet 3).
+feeds, payroll export, first-run wizard (Bet 3).
 
 ## 3. Main flows
 

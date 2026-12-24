@@ -1,7 +1,7 @@
 # Schema: decisions
 
 Owner: Data lead. Revised 2026-11-21 for launch: the app is a new product with no legacy data to import, so everything that existed only for a data migration (placeholder employees, legacy ids, `OTHER` leave, bcrypt passwords, the migration script) is gone.
-Files: [`web/prisma/schema.prisma`](../../web/prisma/schema.prisma), [`web/prisma/migrations/`](../../web/prisma/migrations/) (a single init migration), [`web/prisma/seed.ts`](../../web/prisma/seed.ts).
+Files: [`web/prisma/schema.prisma`](../../web/prisma/schema.prisma), [`web/prisma/migrations/`](../../web/prisma/migrations/) (the init migration plus one per later schema change), [`web/prisma/seed.ts`](../../web/prisma/seed.ts).
 Inputs: the legacy app (as a functional spec only), the director's rulings, and the Architect's `docs/architecture/contracts.md` + ADR-0007.
 
 ## 1. Toolchain (verified, not assumed)
@@ -21,13 +21,13 @@ Inputs: the legacy app (as a functional spec only), the director's rulings, and 
 | Naming | Models and fields are camelCase. Tables are **plural snake_case** (`employees`, `leave_requests`), columns snake_case, all through `@map`/`@@map`. Enum types are snake_case too (`leave_status`). | Consistent naming, and it avoids reserved words: `user` and `position` are awkward unquoted in Postgres. |
 | Calendar dates | `@db.Date`: DOB, hire date, leave start/end, project start/end. | ADR-0007. No time zone, so no off-by-one birthdays. |
 | Instants | `@db.Timestamptz(3)`, stored in UTC. | ADR-0007 (director decision 6). |
-| Timestamps | `createdAt` / `updatedAt` on every table. New rows always get `now()`. | |
-| Ids | `Int @default(autoincrement())` for domain tables; the database assigns them. Auth tables use `String` ids, as Better Auth expects. | Removes the legacy `max(id)+1` race in the add-employee form. |
+| Timestamps | `createdAt` / `updatedAt` on every table, except `audit_logs` and `access_tokens` (no `updatedAt`) and `org_settings` (no `createdAt`). New rows always get `now()`. | |
+| Ids | `Int @default(autoincrement())` for domain tables; the database assigns them. Auth tables use `String` ids, as Better Auth expects. `access_tokens` has its own text id and `org_settings` is always row `1` (§8). | Removes the legacy `max(id)+1` race in the add-employee form. |
 | Deletes | Employees are **soft-deleted** (`employmentStatus`, `terminatedAt`). Every FK that points at an employee is `Restrict`. Org FKs are `Restrict`. Auth child tables (`sessions`, `accounts`) `Cascade` from `users`. `leave_requests.decided_by_id` is `SetNull`. | Director decisions 2 and 3: history is never lost. |
 
 ## 3. Constraints not in `schema.prisma`
 
-Prisma schema can't express these. They are hand-written at the end of `migrations/20261121000000_init/migration.sql`. `prisma migrate diff` confirms Prisma doesn't try to drop them.
+Prisma schema can't express these. They are hand-written in the migrations: in `20261121000000_init` unless the row names another one. `prisma migrate diff` confirms Prisma doesn't try to drop them.
 
 | Constraint | Purpose |
 |---|---|
@@ -40,8 +40,9 @@ Prisma schema can't express these. They are hand-written at the end of `migratio
 | `audit_logs_no_update_or_delete` trigger (`BEFORE UPDATE OR DELETE`, raises) on `audit_logs`, plus `CHECK (jsonb_typeof(changes) = 'object')` (migration `20261202000000_audit_log`) | Audit entries are append-only (§7). |
 | `CHECK (employee_number IS NULL OR (employee_number <> '' AND employee_number = btrim(employee_number)))` on `employees` (migration `20261126000000_employee_job_fields`) | Services trim the employee number and store blank as NULL. The check stops `""`, `" A1"` and `"A1"` from becoming separate unique values. |
 | On `access_tokens` (migration `20261202100000_mcp_access_tokens`): `scopes` is exactly `{read}`, `{read_write}`, `{read,pii}` or `{read_write,pii}`; `id ~ '^[a-z2-7]{8}$'`; `token_hash ~ '^[0-9a-f]{64}$'`; `name` 1–100 characters; `expires_at > created_at AND expires_at <= created_at + 90 days` | Token rules from ADR-0010 §3 hold even for writes that bypass `AccessTokenApi` (§8). |
-| `CHECK (id = 1)` on `org_settings`, and the migration inserts that row | Single-row settings table (§8). |
-| `CHECK (token_id IS NULL OR source = 'MCP')` and `CHECK (details IS NULL OR jsonb_typeof(details) = 'object')` on `audit_logs` | Only MCP entries carry a token id (§7). The check uses `source` because a new enum value can't be referenced in the migration that adds it. |
+| `CHECK (NOT self_approved OR status <> 'PENDING')` on `leave_requests` (migration `20261126010000_leave_self_approved`) | Only a decided request can be self-approved (§4, `LeaveStatus`). |
+| `CHECK (id = 1)` on `org_settings` (migration `20261202100000_mcp_access_tokens`), and the migration inserts that row | Single-row settings table (§8). |
+| `CHECK (token_id IS NULL OR source = 'MCP')` and `CHECK (details IS NULL OR jsonb_typeof(details) = 'object')` on `audit_logs` (migration `20261202100000_mcp_access_tokens`) | Only MCP entries carry a token id (§7). The check uses `source` because a new enum value can't be referenced in the migration that adds it. |
 
 ## 4. Enums and notable columns
 
@@ -53,7 +54,7 @@ Prisma schema can't express these. They are hand-written at the end of `migratio
 | `NoticeType` | `GENERAL`, `URGENT`, `HOLIDAY`. |
 | `EmploymentStatus` | `ACTIVE`, `TERMINATED` (soft delete). |
 | `Gender` | `MALE`, `FEMALE`, `NON_BINARY`, `PREFER_NOT_TO_SAY`. The column stays nullable and the form allows blank ("Not specified"). |
-| `EmploymentType` | `FULL_TIME`, `PART_TIME`, `CONTRACTOR`. **NOT NULL, default `FULL_TIME`.** Every employee has some employment type, so NULL would only mean "unknown" and every reader would have to handle it. The default keeps `create-admin`, test fixtures and the future CSV import (B2) working when the source has no type. The HR form always sends a value, preselected to Full-time. |
+| `EmploymentType` | `FULL_TIME`, `PART_TIME`, `CONTRACTOR`. **NOT NULL, default `FULL_TIME`.** Every employee has some employment type, so NULL would only mean "unknown" and every reader would have to handle it. The default keeps `create-admin`, test fixtures and the CSV import (B2) working when the source has no type. The HR form always sends a value, preselected to Full-time. |
 | `employees.employee_number` | Optional HR-assigned identifier (`TEXT`, max 50 in validation). Plain `@unique` (`employees_employee_number_key`); Postgres allows many NULLs, so "unique when set". Case-sensitive, because customers' numbering schemes are opaque to us. Services map the violation to `CONFLICT` on the `employeeNumber` field. Not to be confused with `employees.id` (shown as "Employee ID"). |
 | `employees.hire_date` | Optional calendar date (`@db.Date`, ADR-0007). Future dates are allowed (a signed offer with a later start), within the 1900–2100 input range. |
 | `users.email` + `users.email_is_placeholder` | Better Auth requires a unique email on every account, but `employees.email` is optional and not unique. The login email is the employee's email, lower-cased, when it is present, plausible and not used by another account. Otherwise it is **`<username>@users.invalid`** (RFC 2606, never routes; unique because usernames are) with `email_is_placeholder = true`. The app shows "No email on file" and never sends mail to it. |
@@ -71,7 +72,7 @@ Better Auth constraints that drove decisions: `user.email` is **required and uni
 ## 6. Notes for other leads
 
 1. `users.employee_id` is `Restrict` (no hard delete in v1). If hard delete is ever added, the user must be removed first.
-2. Some read-model columns are still nullable (`createdAt`, leave dates, appraisal project fields). Nothing writes NULL into them today; tightening them to NOT NULL is a separate change.
+2. Some read-model columns are still nullable (leave dates, appraisal project fields and rating). Nothing writes NULL into them today; tightening them to NOT NULL is a separate change.
 
 ## 7. Audit log (`audit_logs`, roadmap B3)
 
@@ -79,7 +80,7 @@ Better Auth constraints that drove decisions: `user.email` is **required and uni
 |---|---|
 | What is recorded | One row per change: create, update and terminate on employees (`EMPLOYEE`) and login accounts (`ACCOUNT`), every new leave request (`CREATE` on `LEAVE_REQUEST`, actor = the employee who filed it), and every leave decision (`DECIDE` on `LEAVE_REQUEST`), including the pending requests that termination rejects. Roles live on the account (`users.role`), so a role assignment appears as the `role` field of an `ACCOUNT` entry; there is no separate role target. |
 | Columns | `actor_user_id` (NULL = the system, i.e. the `create-admin` CLI), `action` (`audit_action`: `CREATE`, `UPDATE`, `TERMINATE`, `DECIDE`, `REVOKE`, `TOOL_CALL`, `IMPORT`, `EXPORT`), `target_type` (`audit_target_type`: `EMPLOYEE`, `ACCOUNT`, `LEAVE_REQUEST`, `ACCESS_TOKEN`, `ORG_SETTINGS`, `MCP_TOOL`, `DATASET`), `target_id` (`TEXT`, because account ids are strings), `changes` (`JSONB` object `{ "<field>": { "before": v, "after": v } }` holding only changed fields), `token_id` (FK → `access_tokens.id`, `Restrict`; MCP entries only), `details` (`JSONB`, `TOOL_CALL`, `IMPORT` and `EXPORT` entries only), `created_at`. |
-| MCP readiness (ADR-0010) | `source` (`audit_source`: `WEB`, `MCP`; NOT NULL, default `WEB`) records the channel. `recordAudit` takes it from the event, else from `Actor.source`, else `WEB`, so an MCP server only has to build its `Actor` with `source: "MCP"` and every service it calls tags its entries. `audit_action` is append-only: a later MCP tool-call kind is an `ALTER TYPE audit_action ADD VALUE`, which needs no data change; readers fall back to the raw value for kinds they don't know. |
+| MCP readiness (ADR-0010) | `source` (`audit_source`: `WEB`, `MCP`; NOT NULL, default `WEB`) records the channel. `recordAudit` takes it from the event, else from `Actor.source`, else `WEB`, so an MCP server only has to build its `Actor` with `source: "MCP"` and every service it calls tags its entries. `audit_action` is append-only: new kinds are added with `ALTER TYPE audit_action ADD VALUE` (as `REVOKE`, `TOOL_CALL`, `IMPORT` and `EXPORT` were), which needs no data change; readers fall back to the raw value for kinds they don't know. |
 | MCP entries (ADR-0010 §8, migration `20261202100000_mcp_access_tokens`) | An MCP request's `Actor` has `source: "MCP"` and `tokenId`; `recordAudit` stores both, so domain changes made through MCP (a leave request from `request_leave`, a leave decision from `decide_leave`) record which token made them, next to the call's `TOOL_CALL` entry. Each tool call writes one `TOOL_CALL` entry through `recordMcpToolCall(client, McpToolAuditEntry)`: `target_type = MCP_TOOL`, `target_id` = tool name, `changes = {}`, and `details = { outcome, targetType, targetIds, targetIdsTruncated }` with `targetIds` capped at 500. No arguments, outputs or free text. Token lifecycle: `CREATE` and `REVOKE` on `ACCESS_TOKEN` (fields `name`, `userId`, `scopes`, `expiresAt`; `revokedAt`), never the secret or hash. Revocations by `disableLogin` and `issueTemporaryPassword` write one `REVOKE` per token with the HR actor. The in-app switch is an `UPDATE` on `ORG_SETTINGS` id `1` (`mcpEnabled` before/after). |
 | Import and export (ADR-0012, migration `20261204000000_audit_import_export`) | A CSV import commit writes one `CREATE` or `UPDATE` on `EMPLOYEE` per row it writes (same snapshot as the employee form, via `recordAuditMany`, which batches `createMany` in the commit's transaction) and one `IMPORT` on `DATASET`, `target_id` `employees`, with `details = { rows, created, updated, skipped, errorRowsSkipped, createdDepartments, createdPositions, existing, unknownOrg }`. Each export writes one `EXPORT` on `DATASET`, `target_id` = the entity (`all`, `employees`, `departments`, `positions`, `leave`), with `details = { format, includeTerminated, counts }`, before the file is sent. Both have `changes = {}` and hold counts and choices only: no row values, no leave `reason`. Dry runs, analysis and template downloads write nothing. A rename on update also writes the account's `UPDATE` (display name), as the form does. |
 | Same transaction | Services write the entry through the transaction client of the change, with `recordAudit(tx, { actor, action, target, before, after })` in `web/src/server/audit/record.ts`, so the entry commits or rolls back with it. An `UPDATE` that changes no field writes nothing. |
@@ -88,7 +89,7 @@ Better Auth constraints that drove decisions: `user.email` is **required and uni
 | Personal data (known limitation) | `CREATE` entries on employees (`web/src/server/employee/audit.ts`) permanently store date of birth, gender, marital status and contact number. Only HR admins can read the audit log, but because it is append-only these values cannot be erased on a GDPR erasure request. Erasure or redaction of audit entries is future work. |
 | Leave requests | A `CREATE` on `LEAVE_REQUEST` (`web/src/server/leave/audit.ts`) stores `employeeId`, `leaveType`, `startDate`, `endDate` and `status` (`PENDING`). A `DECIDE` stores `status`, `decidedAt`, `decidedById` and `selfApproved`. Neither stores the leave `reason`: it is personal data (ADR-0010 §7) and stays only on the leave request itself, where it can be erased. A refused request (validation, no employee record, role) writes nothing. |
 | Secrets | Password hashes are never stored. A password change appears as `password: "[redacted]" → "[redacted, changed]"`. |
-| Indexes | `(created_at DESC, id DESC)` for the newest-first view, `(target_type, target_id)` and `actor_user_id` for its filters. |
+| Indexes | `(created_at DESC, id DESC)` for the newest-first view, `(target_type, target_id)` and `actor_user_id` for its filters, and `token_id`. |
 
 ## 8. MCP access tokens and org settings (ADR-0010)
 
