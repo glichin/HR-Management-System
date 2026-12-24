@@ -183,6 +183,7 @@ image build. See [`docs/qa/test-strategy.md`](docs/qa/test-strategy.md).
 - [`docs/data/`](docs/data/): schema decisions
 - [`docs/qa/`](docs/qa/): test strategy
 - [`docs/platform/`](docs/platform/): deployment, AI assistant access (MCP)
+- [`docs/product/seo.md`](docs/product/seo.md): SEO plan
 
 ## License
 
