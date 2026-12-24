@@ -47,7 +47,7 @@ def retire_logins(database: Database) -> None:
                 "UPDATE users SET disabled_at = coalesce(disabled_at, now()),"
                 " username = 'old' || left(replace(id, '-', ''), 24),"
                 " email = id || '@users.invalid', email_is_placeholder = true,"
-                " keycloak_user_id = NULL"
+                " keycloak_user_id = NULL, login_state = 'PENDING'"
             )
         )
         tx.execute(text("UPDATE identity_jobs SET completed_at = now() WHERE completed_at IS NULL"))

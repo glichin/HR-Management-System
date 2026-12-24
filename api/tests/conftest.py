@@ -35,11 +35,11 @@ def settings() -> Settings:
 
 
 @pytest.fixture(scope="session")
-def committed_url(settings: Settings) -> URL:
+def committed_url(settings: Settings) -> URL | None:
     """A copy of the test database for tests that really commit.
 
     It is made once per schema version and kept, so the other tests still start
-    from an empty database.
+    from an empty database. None if this role may not create databases.
     """
     url = settings.sqlalchemy_url
     source = create_engine(url)
@@ -53,21 +53,22 @@ def committed_url(settings: Settings) -> URL:
     server = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     quote = server.dialect.identifier_preparer.quote
     with server.connect() as connection:
-        exists = text("SELECT 1 FROM pg_database WHERE datname = :name")
-        if connection.scalar(exists, {"name": copy.database}) is None:
-            connection.execute(
-                text(
-                    f"CREATE DATABASE {quote(copy.database or '')}"
-                    f" TEMPLATE {quote(url.database or '')}"
-                )
-            )
+        allowed = connection.scalar(
+            text("SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user")
+        )
+        exists = connection.scalar(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": copy.database}
+        )
+        if allowed and not exists:
+            name, template = quote(copy.database or ""), quote(url.database or "")
+            connection.execute(text(f"CREATE DATABASE {name} TEMPLATE {template}"))
     server.dispose()
-    return copy
+    return copy if allowed or exists else None
 
 
 # After committed_url, because a database with connections cannot be copied.
 @pytest.fixture(scope="session")
-def app(settings: Settings, committed_url: URL) -> Iterator[FastAPI]:  # noqa: ARG001
+def app(settings: Settings, committed_url: URL | None) -> Iterator[FastAPI]:  # noqa: ARG001
     with_keycloak = settings.model_copy(update=KEYCLOAK_SETTINGS)
     app = create_app(with_keycloak, session_provider=HeaderSessionProvider())
     yield app
@@ -103,8 +104,10 @@ def database(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Iterator[Database
 
 
 @pytest.fixture
-def committed(committed_url: URL) -> Iterator[Database]:
+def committed(committed_url: URL | None) -> Iterator[Database]:
     """For tests with several connections. They really commit, and earlier rows stay."""
+    if committed_url is None:
+        pytest.skip("The database role may not create databases")
     database = Database(committed_url)
     retire_logins(database)
     yield database
