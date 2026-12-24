@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
 from sqlalchemy.exc import OperationalError
 
 from hr_api.clock import utc_now
@@ -230,7 +230,7 @@ class Accounts:
             )
 
 
-def _newer_password_job(job: LoginJob):  # type: ignore[no-untyped-def]
+def _newer_password_job(job: LoginJob) -> Select[int]:
     return (
         select(IdentityJob.id)
         .where(

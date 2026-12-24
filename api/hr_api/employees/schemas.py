@@ -12,7 +12,6 @@ from hr_api.fields import (
     Instant,
     fail,
     is_blank,
-    length,
     optional_choice,
     optional_date,
     optional_text,
@@ -75,7 +74,7 @@ def _email(value: Any) -> str:
     if not isinstance(value, str) or is_blank(value):
         fail("Email is required")
     email = trim(value)
-    if length(email) > EMAIL_MAX:
+    if len(email) > EMAIL_MAX:
         fail(f"Email must be at most {EMAIL_MAX} characters")
     email = email.lower()
     if not _EMAIL.fullmatch(email):
@@ -91,7 +90,7 @@ def _is_past(value: date) -> bool:
 _contact_no = required_text(
     "Contact number",
     20,
-    (lambda v: length(v) >= 5, "Contact number must be at least 5 characters"),
+    (lambda v: len(v) >= 5, "Contact number must be at least 5 characters"),
     (
         lambda v: re.fullmatch(r"[0-9+\-() ]+", v) is not None,
         "Contact number may only contain digits, spaces and the characters + - ( )",

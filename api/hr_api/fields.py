@@ -60,7 +60,7 @@ def trim(value: str) -> str:
 
 
 def length(value: str) -> int:
-    """In UTF-16 units, as in JavaScript."""
+    """In UTF-16 units, as JavaScript and Keycloak count. The field rules count characters."""
     return len(value.encode("utf-16-le", "surrogatepass")) // 2
 
 
@@ -70,7 +70,7 @@ def is_blank(value: Any) -> bool:
 
 def _check(value: str, max_length: int, label: str, rules: Sequence[Rule]) -> str:
     messages = []
-    if length(value) > max_length:
+    if len(value) > max_length:
         messages.append(f"{label} must be at most {max_length} characters")
     messages += [message for test, message in rules if not test(value)]
     if messages:
@@ -130,10 +130,9 @@ def _iso_date(label: str, value: Any, rules: Sequence[tuple[Callable[[date], boo
         parsed = None
     if parsed is None:
         fail(f"{label} must be a valid date (YYYY-MM-DD)")
-    messages = []
     if not MIN_INPUT_DATE <= parsed <= MAX_INPUT_DATE:
-        messages.append(f"{label} must be between 1900 and 2100")
-    messages += [message for test, message in rules if not test(parsed)]
+        fail(f"{label} must be between 1900 and 2100")
+    messages = [message for test, message in rules if not test(parsed)]
     if messages:
         fail(*messages)
     return parsed

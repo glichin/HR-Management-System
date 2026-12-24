@@ -5,6 +5,7 @@ web/src/auth/account-admin.ts and leaves an identity job. After the commit,
 hr_api.identity.accounts does the second half in Keycloak.
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -13,11 +14,11 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
-from hr_api.audit import SECRET_AFTER, SECRET_BEFORE, AuditEvent, record_audit
+from hr_api.audit import REDACTED, REDACTED_CHANGED, AuditEvent, record_audit
 from hr_api.auth import Actor
 from hr_api.clock import utc_now
 from hr_api.errors import ErrorCode, ServiceError
-from hr_api.fields import length
+from hr_api.fields import length, trim
 from hr_api.models import (
     AccessToken,
     AppSession,
@@ -34,6 +35,7 @@ from hr_api.models import (
 
 PLACEHOLDER_DOMAIN = "users.invalid"
 _DISPLAY_NAME_MAX = 200
+_EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 # The request itself does the job. The worker takes over if it does not finish.
 _REQUEST_LEAD = timedelta(seconds=60)
 
@@ -96,9 +98,10 @@ def _add_job(tx: Session, user_id: str, kind: IdentityJobKind) -> int:
 
 def _login_email(tx: Session, username: str, email: str | None) -> tuple[str, bool]:
     """The employee's address if it is free, or a placeholder and True."""
-    if email and not email.lower().endswith(f"@{PLACEHOLDER_DOMAIN}"):
-        email = email.strip().lower()
-        if tx.scalar(select(User.id).where(func.lower(User.email) == email).limit(1)) is None:
+    email = trim(email or "").lower()
+    if _EMAIL.fullmatch(email) and not email.endswith(f"@{PLACEHOLDER_DOMAIN}"):
+        taken = tx.scalar(select(User.id).where(func.lower(User.email) == email).limit(1))
+        if taken is None:
             return email, False
     return f"{username}@{PLACEHOLDER_DOMAIN}", True
 
@@ -161,8 +164,8 @@ def reset_login(
         actor,
         AuditAction.UPDATE,
         user_id,
-        before | {"password": SECRET_BEFORE},
-        _snapshot(tx, user_id) | {"password": SECRET_AFTER},
+        before | {"password": REDACTED},
+        _snapshot(tx, user_id) | {"password": REDACTED_CHANGED},
     )
     return LoginJob(
         job_id=_add_job(tx, user_id, IdentityJobKind.RESET),

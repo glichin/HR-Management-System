@@ -9,13 +9,13 @@ from hr_api.settings import Settings
 
 
 def app() -> FastAPI:
-    return create_app(Settings())
+    return create_app(Settings(), identity_worker=True)
 
 
 def main() -> None:
     settings = Settings()
     uvicorn.run(
-        create_app(settings),
+        create_app(settings, identity_worker=True),
         host=settings.api_host,
         port=settings.api_port,
         log_config=log_config(settings.log_level),
