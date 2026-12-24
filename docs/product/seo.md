@@ -11,6 +11,7 @@ How much the changes below help is a guess until we recheck.
 
 - [x] README rewritten (#87)
 - [x] Banner and link-preview image made (#85)
+- [x] Social preview image uploaded to GitHub (2026-12-24)
 - [x] Description set: "Self-hosted HR software (HRMS) for small and mid-sized
   teams: employees, leave, appraisals, notices, CSV import and audit log. Runs on
   Docker and PostgreSQL."
@@ -22,8 +23,6 @@ How much the changes below help is a guess until we recheck.
 
 ## To do (founder), in order
 
-- [ ] Upload `docs/images/social-preview.png` under Settings > General > Social
-  preview.
 - [ ] List on [AlternativeTo](https://alternativeto.net/faq/). Developers may add
   their own apps. Don't tick Open Source.
 - [ ] Post on r/selfhosted. Read the live rules first: new projects may be allowed
