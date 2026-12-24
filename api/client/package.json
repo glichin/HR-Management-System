@@ -1,0 +1,21 @@
+{
+  "name": "hr-api-client",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "scripts": {
+    "generate": "openapi-ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "js-yaml": "4.3.3",
+    "semver": "7.8.6"
+  }
+}

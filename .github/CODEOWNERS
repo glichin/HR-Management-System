@@ -55,6 +55,7 @@
 /web/src/server/                @hr/backend
 # All of lib/, including the shadcn `cn` helper in lib/utils.ts
 /web/src/lib/                   @hr/backend
+/api/                           @hr/backend
 
 # ---- Frontend ------------------------------------------------------------
 /web/src/app/                   @hr/frontend

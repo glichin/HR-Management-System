@@ -1,0 +1,41 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.routing import APIRoute
+from pydantic.alias_generators import to_camel
+
+from hr_api import __version__, health
+from hr_api.auth import SessionProvider
+from hr_api.db import Database
+from hr_api.errors import install_error_handling
+from hr_api.org import routes as org
+from hr_api.settings import Settings
+
+
+def _operation_id(route: APIRoute) -> str:
+    """Names the function in the generated client, so keep route names unique."""
+    return to_camel(route.name)
+
+
+def create_app(settings: Settings, *, session_provider: SessionProvider | None = None) -> FastAPI:
+    database = Database(settings.sqlalchemy_url)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        yield
+        database.close()
+
+    app = FastAPI(
+        title="HR Management System API",
+        version=__version__,
+        openapi_url="/openapi.json" if settings.api_docs else None,
+        generate_unique_id_function=_operation_id,
+        lifespan=lifespan,
+    )
+    app.state.database = database
+    app.state.session_provider = session_provider
+    install_error_handling(app)
+    for router in (health.router, org.router):
+        app.include_router(router, prefix="/api")
+    return app
