@@ -1,7 +1,7 @@
 # Design spec: CSV import and full data export (B2)
 
 Status: approved for build (owner decisions of 2026-12-04, §10).
-Roadmap: `pm-roadmap.md` §4.0 B2, §5.2. Backend: ADR-0012, contracts in
+Roadmap: [`roadmap.md`](../product/roadmap.md) §4.0 B2. Backend: ADR-0012, contracts in
 `web/src/contracts/data.ts`.
 
 ## 1. Problem, users, jobs
