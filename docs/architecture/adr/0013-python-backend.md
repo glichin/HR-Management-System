@@ -11,6 +11,7 @@ Founder decisions:
 - **2026-12-22:** the backend moves from TypeScript to Python. Reasons: **better AI support** and **developer friendliness**. The founder mentioned other good reasons without naming them.
 - **2026-12-23:** the move happens **before Bet 1** (the leave engine), so Bet 1 is not built twice.
 - **2026-12-23:** sign-in uses **Keycloak**, not an auth module of our own. The founder wants proven auth instead of our own sign-in code and gave no further reason.
+- **2026-12-24:** the minimum host for the Python and Keycloak release is **8 GB** of memory, up from 4 GB, to make room for Keycloak. v1.0.x keeps its 4 GB minimum.
 
 How far the reasons for Python carry today:
 
@@ -180,7 +181,7 @@ Sign-in comes first because it carries the most risk and because Python then nev
 **Phase 0 proofs.** If one fails, we stop and revise this ADR.
 
 1. Password hashes made by v1.0.1 work in Keycloak after import (section 5).
-2. Memory and startup time on a 4 GB host, with the whole stack running and during sign-ins.
+2. Memory and startup time on an 8 GB host, with the whole stack running and during sign-ins.
 3. A user with only a username can sign in, is forced to change a temporary password, and is never asked for an email.
 4. Sign-in works at `/auth` behind Caddy and on `localhost` without it, and Keycloak and the API see the real client IP.
 5. The Caddy image with the per-IP limit works.
@@ -209,7 +210,7 @@ Sign-in comes first because it carries the most risk and because Python then nev
 
 | Topic | Effect |
 |---|---|
-| **Memory** | The largest cost. Keycloak's docs give a [base of 1,250 MB](https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing) and recommend a [2 GB container limit](https://www.keycloak.org/server/containers#_specifying_different_memory_settings) for small production setups. On our documented 4 GB host that leaves little for Postgres, `web`, `api` and builds. **Expect the documented minimum to rise to 8 GB** unless phase 0 shows that 4 GB is comfortable. |
+| **Memory** | The largest cost. Keycloak's docs give a [base of 1,250 MB](https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing) and recommend a [2 GB container limit](https://www.keycloak.org/server/containers#_specifying_different_memory_settings) for small production setups. On the 4 GB host documented for v1.0.x that would leave little for Postgres, `web`, `api` and builds. **The minimum host for this release is 8 GB** (founder decision, 2026-12-24). Phase 0 measures the whole stack on a host of that size. |
 | **Startup** | One more service to wait for on first start and upgrade. We ship a [pre-built, optimised image](https://www.keycloak.org/server/containers) with our theme. |
 | **Database** | A separate `keycloak` database and role on the same server, created by `db-init`. [Postgres 16 is supported](https://www.keycloak.org/server/db#_supported_databases). A separate database keeps each role out of the other's tables. |
 | **Backups** | **Passwords now live in the `keycloak` database.** A backup of `hr_web` alone no longer restores sign-in. Both are dumped together and restored together. Reconciliation reports small gaps between them. |
@@ -228,7 +229,7 @@ Sign-in comes first because it carries the most risk and because Python then nev
 
 ## 10. Upgrade and rollback for v1.0.x
 
-**Upgrade:** check memory, back up the database, add the new secrets to `.env`, check out the new tag and run the usual `docker compose … up -d --build`. The jobs create the Keycloak database, add the new columns and import the users. Everyone signs in once more. MCP access tokens keep working.
+**Upgrade:** check that the host has at least 8 GB of memory, back up the database, add the new secrets to `.env`, check out the new tag and run the usual `docker compose … up -d --build`. The jobs create the Keycloak database, add the new columns and import the users. Everyone signs in once more. MCP access tokens keep working.
 
 **Rollback:** check out v1.0.1 and start it again. It works because the schema change only adds, and CI tests it. Three limits:
 
@@ -245,7 +246,7 @@ The old password hashes stay in `hr_web` for this. The following release deletes
 | Risk | Mitigation |
 |---|---|
 | Password import fails | First proof in phase 0, named fallback |
-| 4 GB hosts are too small | Measured in phase 0. New minimum stated in the release notes before anyone upgrades. |
+| v1.0.x hosts with 4 GB are too small | The minimum is 8 GB, stated in the release notes before anyone upgrades. Phase 0 measures the stack on an 8 GB host. |
 | The two systems disagree | Our database decides, retries, reconciliation, failure tests |
 | Keycloak vulnerability | Admin API and unused flows closed, version pinned, advisories watched, release on short notice |
 | Keycloak is down | Signed-in users and termination keep working. New sign-ins, password changes and resets wait. |
@@ -278,6 +279,5 @@ No other ADR is edited yet. On acceptance:
 
 ## 13. Open questions for the founder
 
-1. **Is an 8 GB minimum host acceptable** if phase 0 shows that 4 GB is too tight?
-2. **Is one release at the end acceptable?** v1.0.x users would get only security fixes until then.
-3. **Which AI features should this enable?** None is named. Roadmap 4.3 rules out a generic chatbot and allows only an optional, locally hosted policy assistant later. A local model would need far more memory than Keycloak.
+1. **Is one release at the end acceptable?** v1.0.x users would get only security fixes until then.
+2. **Which AI features should this enable?** None is named. Roadmap 4.3 rules out a generic chatbot and allows only an optional, locally hosted policy assistant later. A local model would need far more memory than Keycloak.
