@@ -6,6 +6,7 @@ import pg from "pg";
 
 import { DATABASE_URL, DB_RESET } from "../env";
 import { QA_PASSWORD } from "../users";
+import { resetKeycloakUsers } from "./keycloak-users";
 
 const WEB_DIR = path.resolve(__dirname, "../../..");
 const LOCK_KEY = 72_026_117;
@@ -59,6 +60,7 @@ export async function resetDatabase(client?: pg.Client): Promise<void> {
     await truncateAll(c);
     runDataSeed();
     await loadQaFixtures(c);
+    await resetKeycloakUsers(c);
   } finally {
     if (own) await c.end();
   }
@@ -66,12 +68,6 @@ export async function resetDatabase(client?: pg.Client): Promise<void> {
 
 export async function ensureDatabaseReset(): Promise<void> {
   if (!DB_RESET) return;
-  if (!DATABASE_URL) {
-    throw new Error(
-      "DATABASE_URL is not set. The E2E suite resets and seeds the app's database before running; " +
-        "point DATABASE_URL at the same throwaway database the app uses, or set E2E_DB_RESET=0.",
-    );
-  }
   const runId = `${process.env.E2E_RUN_ID ?? process.ppid}`;
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();

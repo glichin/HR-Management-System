@@ -7,7 +7,6 @@ import {
 
 import { nextClientIp, signInViaApi } from "./auth";
 import { ensureDatabaseReset } from "./db/reset";
-import { BACKEND, BACKEND_TAG } from "./env";
 import { ChangePasswordPage, LoginPage } from "./pages/auth";
 import { Shell } from "./pages/common";
 import { EmployeesPage } from "./pages/employees";
@@ -57,13 +56,12 @@ async function openApp(
     extraHTTPHeaders: { "x-forwarded-for": nextClientIp() },
     ...options,
   });
-  if (user) await signInViaApi(context, baseURL, user);
+  if (user) await signInViaApi(context, user);
   const page = await context.newPage();
   return { app: new App(page), close: () => context.close() };
 }
 
 type TestFixtures = {
-  backendGate: void;
   app: App;
   hr: App;
   employee: App;
@@ -81,17 +79,6 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       await provide();
     },
     { scope: "worker", auto: true, timeout: 120_000 },
-  ],
-
-  backendGate: [
-    async ({}, provide, testInfo) => {
-      testInfo.skip(
-        testInfo.tags.includes(BACKEND_TAG) && !BACKEND,
-        "Needs the real services and UI wiring: run with E2E_BACKEND=1.",
-      );
-      await provide();
-    },
-    { auto: true },
   ],
 
   extraHTTPHeaders: async ({}, provide) => {

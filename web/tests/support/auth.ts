@@ -1,8 +1,4 @@
-import {
-  expect,
-  type APIResponse,
-  type BrowserContext,
-} from "@playwright/test";
+import { expect, type BrowserContext } from "@playwright/test";
 
 import type { TestUser } from "./users";
 
@@ -13,37 +9,33 @@ export function nextClientIp(): string {
   return `198.${18 + (ipCounter >> 16)}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
 }
 
-export const SIGN_IN_PATH = "/api/auth/sign-in/username";
+export type SignInOutcome = "signed-in" | "refused" | "must-change-password";
 
-const STUB_PERSONA_COOKIE = "hr-stub-persona";
-function stubPersonaFor(user: TestUser): string {
-  if (user.mustChangePassword) return "must-change";
-  return user.role === "HR_ADMIN" ? "hr" : "employee";
-}
-
-export async function postSignIn(
+/** Goes through Keycloak's sign-in form without a page, which is faster. */
+export async function trySignIn(
   context: BrowserContext,
-  baseURL: string,
   username: string,
   password: string,
-): Promise<APIResponse> {
-  return context.request.post(SIGN_IN_PATH, {
-    data: { username, password },
-    headers: { origin: new URL(baseURL).origin },
+): Promise<SignInOutcome> {
+  const form = await context.request.get("/api/auth/login");
+  const action = /<form[^>]*\baction="([^"]+)"/.exec(await form.text())?.[1];
+  if (!action) throw new Error(`No sign-in form at ${form.url()}`);
+  const res = await context.request.post(action.replaceAll("&amp;", "&"), {
+    form: { username, password },
   });
+  if (new URL(res.url()).pathname === "/dashboard") return "signed-in";
+  const page = await res.text();
+  if (page.includes('name="password-new"')) return "must-change-password";
+  if (page.includes('name="password"')) return "refused";
+  throw new Error(`Unexpected page after sign-in: ${res.url()}`);
 }
 
 export async function signInViaApi(
   context: BrowserContext,
-  baseURL: string,
   user: TestUser,
 ): Promise<void> {
-  const res = await postSignIn(context, baseURL, user.username, user.password);
   expect(
-    res.ok(),
-    `sign-in as ${user.username} failed: HTTP ${res.status()} ${await res.text()}`,
-  ).toBe(true);
-  await context.addCookies([
-    { name: STUB_PERSONA_COOKIE, value: stubPersonaFor(user), url: baseURL },
-  ]);
+    await trySignIn(context, user.username, user.password),
+    `sign-in as ${user.username}`,
+  ).toBe("signed-in");
 }

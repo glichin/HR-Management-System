@@ -1,4 +1,3 @@
-import { BACKEND_TAG } from "../support/env";
 import { expect, test, users } from "../support/fixtures";
 import { seededJohnLeave } from "../support/users";
 
@@ -49,19 +48,13 @@ for (const timezoneId of ZONES) {
     ).toBeGreaterThan(0);
   });
 
-  test(
-    `a seeded leave shows the stored dates for a viewer in ${timezoneId}`,
-    { tag: BACKEND_TAG },
-    async ({ as }) => {
-      const hr = await as(users.admin, { timezoneId });
-      await hr.page.goto("/leave/all");
-      await expect(hr.leave.row("Holidays")).toContainText(
-        seededJohnLeave.label,
-      );
-      await hr.page.goto(`/employees/${users.john.employeeId}`);
-      await expect(hr.employees.detail("Date of birth")).toHaveText(
-        "1 Jan 1990",
-      );
-    },
-  );
+  test(`a seeded leave shows the stored dates for a viewer in ${timezoneId}`, async ({
+    as,
+  }) => {
+    const hr = await as(users.admin, { timezoneId });
+    await hr.page.goto("/leave/all");
+    await expect(hr.leave.row("Holidays")).toContainText(seededJohnLeave.label);
+    await hr.page.goto(`/employees/${users.john.employeeId}`);
+    await expect(hr.employees.detail("Date of birth")).toHaveText("1 Jan 1990");
+  });
 }

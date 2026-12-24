@@ -1,119 +1,56 @@
-import { postSignIn } from "../support/auth";
-import { BACKEND_TAG } from "../support/env";
+import { trySignIn } from "../support/auth";
 import { expect, test, users } from "../support/fixtures";
-import { ChangePasswordPage } from "../support/pages/auth";
 
-test.describe("Change password: validation", () => {
-  test.beforeEach(async ({ employee }) => {
-    await employee.page.goto("/dashboard");
-    await employee.shell.chooseFromUserMenu("Change password");
-    await employee.password.expectNormal();
-  });
+test.describe("Forced password change", () => {
+  test("comes before the app opens, and unlocks it", async ({ app }) => {
+    await app.page.goto("/profile");
+    await app.login.expectOnPage();
+    await app.login.signIn(users.fran.username, users.fran.password);
+    await app.password.expectOnPage();
 
-  test("an empty new password is rejected", async ({ employee }) => {
-    await employee.password.change(users.john.password, "", "");
-    await employee.password.expectError("next", "New password is required");
-  });
+    // Leaving the page does not help: there is no session yet.
+    await app.page.goto("/dashboard");
+    await app.login.expectOnPage();
+    await app.login.signIn(users.fran.username, users.fran.password);
+    await app.password.expectOnPage();
+    await app.password.change("short");
+    await app.password.expectError("The password needs at least 8 characters.");
+    await app.password.change("Brand-new-pass1", "Different-pass1");
+    await app.password.expectError("The two passwords do not match.");
+    await app.password.change(users.fran.username);
+    await app.password.expectError("The password must not be your username.");
 
-  test("a mismatched confirmation is rejected", async ({ employee }) => {
-    await employee.password.change(
-      users.john.password,
-      "Brand-new-pass1",
-      "Different-pass1",
-    );
-    await employee.password.expectError("confirm", "Passwords do not match");
-  });
-
-  test("a password shorter than 8 characters is rejected", async ({
-    employee,
-  }) => {
-    await employee.password.change(users.john.password, "short1", "short1");
-    await employee.password.expectError(
-      "next",
-      "New password must be at least 8 characters",
-    );
-  });
-
-  test("the new password must differ from the current one", async ({
-    employee,
-  }) => {
-    await employee.password.change(users.john.password, users.john.password);
-    await employee.password.expectError(
-      "next",
-      "New password must be different from the current password",
-    );
-  });
-
-  test("the current password is required", async ({ employee }) => {
-    await employee.password.change("", "Brand-new-pass1");
-    await employee.password.expectError(
-      "current",
-      "Current password is required",
-    );
+    await app.password.change("Fran-own-pass-2026");
+    await expect(app.page).toHaveURL("/dashboard");
+    await expect(app.shell.navLink("Apply for leave")).toBeVisible();
   });
 });
 
-test.describe("Change password: journeys", { tag: BACKEND_TAG }, () => {
-  test("user changes password: toast, other sessions end, old password stops working", async ({
+test.describe("Change password", () => {
+  test("asks for the current password first", async ({ employee }) => {
+    await employee.page.goto("/dashboard");
+    await employee.shell.chooseFromUserMenu("Change password");
+    await employee.password.confirmCurrent("not-my-password");
+    await employee.login.expectError(/Invalid (username or )?password/);
+    await employee.page.goto("/dashboard");
+    await expect(employee.page).toHaveURL("/dashboard");
+  });
+
+  test("the new password works, the old one does not, and the user is back where they were", async ({
     as,
-    baseURL,
   }) => {
     const next = "Chad-new-pass-2026";
     const chad = await as(users.chad);
-    const otherDevice = await as(users.chad);
+    await chad.page.goto("/profile");
+    await chad.shell.chooseFromUserMenu("Change password");
+    await chad.password.confirmCurrent(users.chad.password);
+    await chad.password.expectOnPage();
+    await chad.password.change(next);
+    await expect(chad.page).toHaveURL("/profile");
 
-    await chad.page.goto("/change-password");
-    await chad.password.change(users.chad.password, next);
-    await chad.password.expectChanged();
-
-    await otherDevice.page.goto("/dashboard");
-    await otherDevice.login.expectOnPage();
-    await chad.page.goto("/dashboard");
-    await expect(chad.page).toHaveURL("/dashboard");
-
-    const probe = await as();
-    expect(
-      (
-        await postSignIn(
-          probe.page.context(),
-          baseURL!,
-          users.chad.username,
-          users.chad.password,
-        )
-      ).status(),
-    ).toBe(401);
-    expect(
-      (
-        await postSignIn(
-          probe.page.context(),
-          baseURL!,
-          users.chad.username,
-          next,
-        )
-      ).status(),
-    ).toBe(200);
-  });
-
-  test("a wrong current password is reported on that field", async ({
-    employee,
-  }) => {
-    await employee.page.goto("/change-password");
-    await employee.password.change("not-my-password", "Brand-new-pass1");
-    await employee.password.expectError(
-      "current",
-      /current password is incorrect/i,
-    );
-  });
-
-  test("a forced change unlocks the app", async ({ as }) => {
-    const fran = await as(users.fran);
-    await fran.page.goto("/dashboard");
-    const page = new ChangePasswordPage(fran.page);
-    await page.expectForced();
-    await page.change(users.fran.password, "Fran-own-pass-2026");
-    await expect(fran.page).toHaveURL("/dashboard");
-    await expect(fran.shell.navLink("Apply for leave")).toBeVisible();
-    await fran.page.goto("/profile");
-    await expect(fran.page).toHaveURL("/profile");
+    const probe = (await as()).page.context();
+    const { username, password } = users.chad;
+    expect(await trySignIn(probe, username, password)).toBe("refused");
+    expect(await trySignIn(probe, username, next)).toBe("signed-in");
   });
 });

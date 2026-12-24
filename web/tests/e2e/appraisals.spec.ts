@@ -1,4 +1,3 @@
-import { BACKEND_TAG } from "../support/env";
 import { expect, test, users } from "../support/fixtures";
 import { expectFieldError, expectToast } from "../support/pages/common";
 import { fullName, uid } from "../support/users";
@@ -71,7 +70,7 @@ test.describe("Add appraisal: validation", () => {
   });
 });
 
-test.describe("Appraisals: journeys", { tag: BACKEND_TAG }, () => {
+test.describe("Appraisals: journeys", () => {
   test("HR adds an appraisal and sees it in the list", async ({ hr }) => {
     const project = uid("Project Apollo");
     await hr.page.goto("/dashboard");

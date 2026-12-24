@@ -90,8 +90,13 @@ export class Shell {
   }
 
   async openUserMenu() {
-    await this.userMenuButton().click();
-    await expect(this.page.getByRole("menu")).toBeVisible();
+    // The first click after a page load can come before React is ready.
+    await expect(async () => {
+      if (!(await this.page.getByRole("menu").isVisible())) {
+        await this.userMenuButton().click();
+      }
+      await expect(this.page.getByRole("menu")).toBeVisible({ timeout: 1000 });
+    }).toPass();
   }
 
   async userMenuItems(): Promise<string[]> {

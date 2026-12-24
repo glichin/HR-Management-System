@@ -1,6 +1,4 @@
-import { BACKEND_TAG } from "../support/env";
-import { expect, test, users } from "../support/fixtures";
-import { ChangePasswordPage } from "../support/pages/auth";
+import { expect, test } from "../support/fixtures";
 
 const HR_NAV = [
   "Dashboard",
@@ -82,32 +80,7 @@ test.describe("Navigation by role", () => {
   });
 });
 
-test.describe("Forced password change shell", () => {
-  test("a user who must change their password is sent to the forced page, with no navigation", async ({
-    as,
-  }) => {
-    const jane = await as(users.jane);
-    await jane.page.goto("/dashboard");
-    await new ChangePasswordPage(jane.page).expectForced();
-    await expect(jane.shell.nav).toHaveCount(0);
-    expect(await jane.shell.userMenuItems()).toEqual(
-      expect.arrayContaining(["Sign out"]),
-    );
-    expect(await jane.shell.userMenuItems()).not.toContain("Profile");
-  });
-
-  test("every page redirects to the forced change while it is pending", async ({
-    as,
-  }) => {
-    const jane = await as(users.jane);
-    for (const path of ["/profile", "/leave/apply", "/leave/history"]) {
-      await jane.page.goto(path);
-      await expect(jane.page, path).toHaveURL("/change-password");
-    }
-  });
-});
-
-test.describe("Navigation guards", { tag: BACKEND_TAG }, () => {
+test.describe("Navigation guards", () => {
   test("`/` sends signed-in users to the dashboard and anonymous users to /login", async ({
     hr,
     app,

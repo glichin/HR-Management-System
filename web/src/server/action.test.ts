@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { Role, type RequireOptions, type Session } from "@/contracts/auth";
+import { Role, type Session } from "@/contracts/auth";
 import { createDepartmentSchema } from "@/lib/validation/org";
 import { applyForLeaveSchema } from "@/lib/validation/leave";
 import { noInputSchema } from "@/lib/validation/common";
@@ -52,7 +52,7 @@ function fakeAuth(session: Session | null) {
   };
   const auth = {
     requireRole: vi.fn<AuthGate["requireRole"]>(async (role) =>
-        check(Array.isArray(role) ? role : [role as Role]),
+      check(Array.isArray(role) ? role : [role as Role]),
     ),
     requireSession: vi.fn<AuthGate["requireSession"]>(async () => check(null)),
   } satisfies AuthGate;
