@@ -4,36 +4,36 @@
 
 **Change at approval:** the founder removed B4 (two-factor login for HR admins). It is out of the roadmap, and the B numbers below keep their original values, so there is no B4.
 
-Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26. Section 4.4 (Python backend) was added on 2026-12-22 and ordered before Bet 1 on 2026-12-23.
+Written 2026-11-25 against the repo at `84fea31` (main), with web research done the same day. The Design & UX section was added on 2026-11-26. Section 4.4 (Python backend) was added on 2026-12-22 and ordered before Bet 1 on 2026-12-23. Sections 1, 4 and 5 were brought up to date with v1.0.2 on 2026-12-24; the market research is still from 2026-11-25.
 
-**Summary:** We should not compete with Rippling or BambooHR on breadth. Our opening is a modern, light, self-hosted HR core for organisations of about 20 to 500 people. These are teams that want to own their employee data (EU and regulated buyers), that have staff without company email, or that are tired of per-seat SaaS pricing with seat minimums and paid tiers for SSO. Open-source alternatives are either dated (OrangeHRM) or ERP-heavy (Frappe HR, Odoo). Today the product is a clean, secure rebuild of a legacy app, but its one daily workflow, leave, has no balances, no managers and no holiday calendar. **Top recommendation: after the launch blockers, build a real leave engine with manager approvals.** It is the loop every evaluator tests first, and it is where the incumbents' reviews show specific, fixable complaints.
+**Summary:** We should not compete with Rippling or BambooHR on breadth. Our opening is a modern, light, self-hosted HR core for organisations of about 20 to 500 people. These are teams that want to own their employee data (EU and regulated buyers), that have staff without company email, or that are tired of per-seat SaaS pricing with seat minimums and paid tiers for SSO. Open-source alternatives are either dated (OrangeHRM) or ERP-heavy (Frappe HR, Odoo). Today the product is a clean, secure rebuild of a legacy app, but its one daily workflow, leave, has no balances, no managers and no holiday calendar. The launch blockers are done. **Top recommendation: after the Python backend move, build a real leave engine with manager approvals.** It is the loop every evaluator tests first, and it is where the incumbents' reviews show specific, fixable complaints.
 
 ---
 
 ## 1. What exists today
 
+As of [v1.0.2](https://github.com/glichin/HR-Management-System/releases/tag/v1.0.2).
+
 ### Features (from `web/src/app/`, `web/prisma/schema.prisma`, `docs/architecture/contracts.md`)
 
-| Area | What it does | Notes |
+| Area | What it does | Limits |
 |---|---|---|
-| Auth | Username + password (Better Auth, argon2id), DB-backed sessions, forced password change on first login, rate-limited sign-in, no self sign-up. HR creates accounts. Employees without email get a placeholder `@users.invalid` address. | The security work is strong: allowlisted auth endpoints, an authz-matrix test per action, server-only seams (ADR-0004). |
-| Roles | `HR_ADMIN` and `EMPLOYEE` only. | The README says "three roles... `HR_ADMIN` and `HR`", but the `Role` enum has two. Either the docs are wrong or a role is missing. |
-| Employees | CRUD, profile, department and position, soft termination (disables login and rejects pending leave). | No manager / reporting line, no start date, no employee number, no documents, no custom fields, no compensation. `Gender` is only `MALE`/`FEMALE`. |
+| Auth | Username + password (Better Auth, argon2id), DB-backed sessions, forced password change on first login, rate-limited sign-in, no self sign-up. HR creates logins, including for existing employees (**Create login**). Employees without email get a placeholder `@users.invalid` address. | In `web/`, only MCP tools and leave have an authorization-matrix test. The new `api/` (on `main`, not released) has one for every route. |
+| Roles | `HR_ADMIN` and `EMPLOYEE`. | |
+| Employees | CRUD, profile, department and position, hire date, employment type, employee number, soft termination (disables login and rejects pending leave). | No manager / reporting line, documents, custom fields or compensation. |
 | Org | Departments and positions (flat lists, unique names). | No hierarchy, no locations, no legal entities. |
-| Leave | Apply, history, HR approval queue, "all leave" view, a "seen" flag for decisions. Five fixed types. | contracts.md rule 7: "No balance tracking, no overlap check, no cancellation." Rule 7a: **HR admins can't apply for leave.** No half days, no holiday calendar, no manager approval. HR approves everything. |
+| Leave | Apply (employees and HR admins), history, HR approval queue, "all leave" view, a "seen" flag for decisions. Five fixed types. HR admins can't decide their own request unless they are the only active one. Optional SMTP emails when leave is requested and decided. | No balances, overlap check, cancellation, half days, holiday calendar or manager approval. HR approves everything. |
 | Appraisals | One record per project: name, dates, rating. | This is a rating log, not a performance cycle. |
 | Notices | HR posts General / Urgent / Holiday notices to a board, shown on the dashboard. | No targeting by department, no read receipts. |
-| Platform | Docker Compose + Caddy (auto TLS), health check, migrations, `create-admin` CLI, documented backups, CI with unit, integration, e2e and Docker build. | Single instance (the in-memory rate limiter is documented). Single tenant. MIT licence. |
+| Import and export | CSV import of employees with their departments and positions, with a dry run first. Export of employees, departments, positions and leave as CSV or JSON. | Import creates no logins. Appraisals and notices are not exported. |
+| Audit log | Who changed employees and logins, leave requests and decisions, access tokens, AI tool calls, imports and exports. Append-only, read by HR admins. | Doesn't cover departments, positions, notices or appraisals. |
+| AI assistant access | MCP server at `/api/mcp` with personal access tokens and the user's own permissions. Off by default. | Clients must support a bearer token header. |
+| Platform | Docker Compose + Caddy (auto TLS), health check, migrations, `create-admin` CLI, documented backups, CI with unit, integration, e2e and Docker build. | Single instance (the in-memory rate limiter is documented). Single tenant. MITNC-1.0 licence, not OSI-approved; v1.0.1 and earlier are MIT. |
 
 ### Real weaknesses and missing basics
-1. **The leave module is legacy parity, not product.** No balances, accruals, cancellation, overlap check or holidays. HR staff can't take leave in their own system.
+1. **The leave module is legacy parity, not product.** No balances, accruals, cancellation, overlap check or holidays.
 2. **No manager concept.** Every approval goes through HR, which doesn't scale past roughly 30 people and isn't how any competitor works.
-3. **No way to get data in or out.** A fresh install has zero employees. There is no CSV import and no export. For a "you own your data" product, this is a contradiction.
-4. **No audit trail** for changes to employee records (PII). Only leave decisions record `decidedBy`.
-5. **No 2FA** for `HR_ADMIN` accounts, which hold everyone's personal data. The founder removed 2FA from the roadmap on 2026-11-26.
-6. **No outbound email or notifications** at all. That is fine for no-email staff, but managers and HR need something.
-7. **Docs and code disagree on roles** (README vs `Role` enum).
-8. **The data model is narrow and somewhat dated:** binary gender, three marital statuses, no hire date, no employment type (full-time, part-time, contractor).
+3. **No 2FA** for `HR_ADMIN` accounts, which hold everyone's personal data. The founder removed 2FA from the roadmap on 2026-11-26.
 
 ---
 
@@ -86,17 +86,18 @@ Written 2026-11-25 against the repo at `84fea31` (main), with web research done 
 
 ## 4. Roadmap
 
-### 4.0 Launch-blocking basics (Phase 0, do before any bet)
+### 4.0 Launch-blocking basics (Phase 0): done
 
-B4 (two-factor login) was removed by the founder and is not listed.
+All shipped in v1.0.0. B4 (two-factor login) was removed by the founder and is not listed.
 
-| # | Item | Why it blocks | Size | Areas |
-|---|---|---|---|---|
-| B1 | **Fix the roles story.** Either add the `HR` role the README promises, or correct the README. Let HR admins apply for leave, with someone else approving (no self-approval). | Docs mismatch on day one. HR staff can't use the core workflow. | S | backend, security, docs |
-| B2 | **Bulk CSV import and full data export** (employees, org, leave; CSV + JSON). | A fresh install is empty, and "own your data" needs an exit. | M | backend, frontend, data |
-| B3 | **Audit log** for create, update and terminate on employees, accounts, roles and leave decisions (actor, timestamp, before and after). Read-only view for admins. | PII system. GDPR accountability. Buyers ask for it. | M | data, backend, security |
-| B5 | **Data model fixes:** hire date, employment type, an inclusive gender option (or optional free text), employee number. | Every import file a customer brings will have these fields. | S | data, frontend |
-| B6 | **Optional SMTP** notifications for leave submitted and decided (skipped for placeholder emails). | Managers and HR won't sit on the dashboard waiting. | S–M | backend, platform |
+| # | Item | Issue | PRs |
+|---|---|---|---|
+| B1 | Roles: README corrected to the two real roles, HR admins can request leave, no self-approval unless they are the only active HR admin | [#27](https://github.com/glichin/HR-Management-System/issues/27) | [#36](https://github.com/glichin/HR-Management-System/pull/36) |
+| B2 | CSV import, and export as CSV or JSON | [#32](https://github.com/glichin/HR-Management-System/issues/32) | [#28](https://github.com/glichin/HR-Management-System/pull/28) (design), [#60](https://github.com/glichin/HR-Management-System/pull/60), [#61](https://github.com/glichin/HR-Management-System/pull/61) |
+| B3 | Audit log with a read-only view for HR admins | [#29](https://github.com/glichin/HR-Management-System/issues/29) | [#44](https://github.com/glichin/HR-Management-System/pull/44), [#57](https://github.com/glichin/HR-Management-System/pull/57) |
+| B5 | Hire date, employment type, employee number, inclusive gender options | [#30](https://github.com/glichin/HR-Management-System/issues/30) | [#35](https://github.com/glichin/HR-Management-System/pull/35) |
+| B6 | Optional SMTP emails for leave submitted and decided | [#31](https://github.com/glichin/HR-Management-System/issues/31) | [#59](https://github.com/glichin/HR-Management-System/pull/59) |
+| U1, U7 | Payroll placeholder card removed, one date style | [#26](https://github.com/glichin/HR-Management-System/issues/26) | [#34](https://github.com/glichin/HR-Management-System/pull/34) |
 
 ### 4.1 Differentiating bets (ranked)
 
@@ -161,13 +162,13 @@ B4 (two-factor login) was removed by the founder and is not listed.
   2. The pay-gap report computes mean and median gaps by category and exports as CSV.
   3. An employee can submit a pay-information request and HR's response is tracked to a deadline.
 
-### 4.2 Top recommendation: build Bet 1 next (after the launch blockers)
-- Leave is the **only daily-use loop** in the product. Today it fails the first five minutes of any trial: there are no balances, HR can't take leave, and there are no managers.
+### 4.2 Top recommendation: build Bet 1 next (after the Python move)
+- Leave is the **only daily-use loop** in the product. Today it fails the first five minutes of any trial: there are no balances and no managers.
 - It is where incumbents' reviews show **concrete, cheap-to-beat gaps** (hours vs days, pending visibility, forward accrual).
 - It is the **foundation for Bets 2 and 4**. Frontline staff mostly use HR software to request leave and read notices, and SSO only matters once managers are in the system.
-- It fits the codebase: the service and contract layers and the authz matrix make the new approval permissions safe to add.
+- It fits the codebase: the service and contract layers, and the new API's authorization matrix (a route without a row fails CI), make the new approval permissions safe to add.
 
-Suggested order: B1–B3, B5–B6 (B4 removed), then the Python backend move (4.4; founder, 2026-12-23), then Bet 1, then Bet 2, then Bet 3, then Bet 4, with Bet 5 reviewed in Q2 2027 against transposition status.
+Suggested order: Phase 0 (done), then the Python backend move (4.4; founder, 2026-12-23; in progress), then Bet 1, then Bet 2, then Bet 3, then Bet 4, with Bet 5 reviewed in Q2 2027 against transposition status.
 
 ### 4.3 What NOT to build
 - **Payroll and tax filing.** It is country-specific, carries high liability, and Gusto, Deel and local providers own it. Offer a clean payroll export (CSV) instead.
@@ -179,7 +180,9 @@ Suggested order: B1–B3, B5–B6 (B4 removed), then the Python backend move (4.
 - **Engagement surveys, recognition or an intranet.** Crowded, and outside the core.
 
 ### 4.4 Platform: move the backend to Python
-**Founder decision, 2026-12-22:** the backend moves to Python. **2026-12-23:** it is done before Bet 1, so the leave engine is not built twice. The founder's reasons are better AI support and developer friendliness. Sign-in moves to Keycloak instead of our own auth code (founder, 2026-12-23). The Bet 1 design spec proceeds in parallel.
+**Founder decision, 2026-12-22:** the backend moves to Python. **2026-12-23:** it is done before Bet 1, so the leave engine is not built twice. The founder's reasons are better AI support and developer friendliness. Sign-in moves to Keycloak instead of our own auth code (founder, 2026-12-23). The [Bet 1 design spec](../design/leave.md) was accepted on 2026-12-24.
+
+**Status:** the API foundation ([#86](https://github.com/glichin/HR-Management-System/pull/86)) and the Keycloak proofs ([#89](https://github.com/glichin/HR-Management-System/pull/89), [all six pass](../platform/keycloak-proofs.md)) are merged. Nothing in v1.0.2 uses them.
 
 Today the backend is TypeScript inside the Next.js app in `web/`: Prisma 7 on PostgreSQL, Better Auth, server actions, and the in-app `/api/mcp` server. Moving to Python means splitting the backend out of Next.js into its own service. That reverses the earlier call to keep one app with no separate API ([ADR-0001](../architecture/adr/0001-stack.md), [ADR-0010](../architecture/adr/0010-mcp-server.md)).
 
@@ -197,11 +200,11 @@ The accepted framework, auth, migration phases and the remaining open question a
 
 ## 5. Design & UX
 
-Based on reading `web/src/app/**` and `web/src/components/**` and looking at `docs/images/dashboard.png`, `employees.png` and `leave-requests.png`. I did not run the app.
+Based on reading `web/src/app/**` and `web/src/components/**` and looking at `docs/images/dashboard.png`, `employees.png` and `leave-requests.png`. I did not run the app. The table in 5.1 was checked against the code of v1.0.2 on 2026-12-24.
 
 ### 5.1 State of the UI today
 
-**Overall:** The UI foundations are solid. The product design is thin. The frontend team built a disciplined component layer: shadcn/Base UI primitives that aren't forked, semantic tokens with light and dark pairs meant to meet WCAG AA, `ActionForm` with inline errors and focus management, `ConfirmActionDialog` for irreversible actions, a skip link, `sr-only` table captions, and a written convention doc (`web/src/components/README.md`). The screens look clean and consistent. What's missing is *flow* design. Every screen is a CRUD table or form that mirrors the legacy app, with no tasks, context or guidance built around what HR and employees are actually trying to do.
+**Overall:** The UI foundations are solid. The product design is thin. The frontend team built a disciplined component layer: shadcn/Base UI primitives that aren't forked, semantic tokens with light and dark pairs meant to meet WCAG AA, `ActionForm` with inline errors and focus management, `ConfirmActionDialog` for irreversible actions, a skip link, `sr-only` table captions, and a written convention doc (`web/src/components/README.md`). The screens look clean and consistent. What's missing is *flow* design. Apart from the CSV import wizard, nearly every screen is a CRUD table or form that mirrors the legacy app, with no tasks, context or guidance built around what HR and employees are actually trying to do.
 
 **Strengths (keep):**
 - One shell, with role-based nav defined in data (`components/shell/nav-config.ts`), a mobile sheet nav below `md` (`components/shell/mobile-nav.tsx`) and a theme switch.
@@ -213,35 +216,31 @@ Based on reading `web/src/app/**` and `web/src/components/**` and looking at `do
 
 | # | Problem | Where | Impact |
 |---|---|---|---|
-| U1 | **Placeholder copy shipped in production.** The "Our company policy" card describes a *payroll module* we don't have, and HR can't edit it. | `web/src/app/(app)/dashboard/page.tsx` (`Our company policy` card), visible in `docs/images/dashboard.png` | Misleading. It's on the first screen every user sees, so it's a launch blocker. |
+| U1 | **Done** ([#34](https://github.com/glichin/HR-Management-System/pull/34)). Placeholder payroll card on the dashboard. | | |
 | U2 | **Employees can't reach most of their own information.** Their nav has only Apply and History. Notices are limited to the 5 newest on the dashboard (`/notices` requires `HR_ADMIN`). Employees can't see their own appraisals. Profile is only reachable from the user menu. | `components/shell/nav-config.ts` (`EMPLOYEE`), `app/(app)/notices/page.tsx` (`requireRole(HR_ADMIN)`), `app/(app)/profile/page.tsx` | Self-service is the whole point for 90%+ of users. Older notices disappear for them. |
-| U3 | **HR decides leave with no context.** The pending queue shows name, type, dates and reason, but no day count, balance, overlapping absences or team view. The reason column is hidden below `md`, so on a phone the approver can't see why. | `app/(app)/leave/requests/page.tsx` (lines ~67–93), `docs/images/leave-requests.png` | Approvals turn into guesswork, and this is the main daily HR task. |
-| U4 | **Apply-for-leave is a bare form.** Type, two native date inputs and a reason, with no duration preview, balance, holidays or warning about clashes. | `app/(app)/leave/_components/leave-client.tsx` (~38–60) | This is the most-used employee screen and it gives no feedback. |
+| U3 | **HR decides leave with no context.** The pending queue shows name, type, dates and reason, but no day count, balance, overlapping absences or team view. The reason column is hidden below `md`, so on a phone the approver can't see why. | `app/(app)/leave/requests/page.tsx`, `docs/images/leave-requests.png` | Approvals turn into guesswork, and this is the main daily HR task. |
+| U4 | **Apply-for-leave is a bare form.** Type, two native date inputs and a reason, with no duration preview, balance, holidays or warning about clashes. | `app/(app)/leave/_components/leave-client.tsx` | This is the most-used employee screen and it gives no feedback. |
 | U5 | **Lists won't scale.** Employees, All leave and Appraisals have no search, sort, pagination or filters beyond the employee status tabs. The internal DB `ID` is the first column. | `app/(app)/employees/page.tsx`, `app/(app)/leave/all/page.tsx`, `app/(app)/appraisals/page.tsx` | Works at 12 seed rows. Breaks at 150 people or 2,000 leave rows. |
 | U6 | **Information architecture follows database tables, not jobs.** The nav mixes destinations with actions ("Add employee" and "Add appraisal" sit beside "Manage …"). The labels "Manage X" are redundant. Quick actions on the dashboard repeat the nav. There are no HR metrics (headcount, who's out today). | `components/shell/nav-config.ts`, `app/(app)/dashboard/page.tsx` (`QuickLinks`) | It looks like an admin panel. Evaluators compare it with BambooHR's "who's out" home page. |
-| U7 | **Two date styles on one screen.** Calendar dates render as "22 Dec 2026" and instants as "Nov 22, 2026, 02:04 AM". | `components/calendar-date.tsx` vs `components/local-time.tsx`; visible in `docs/images/leave-requests.png` | Minor, but it's the kind of inconsistency a reviewer notices. |
-| U8 | **No first-run experience.** A fresh install means a CLI admin, then an empty dashboard. There is no setup checklist (company name, departments, holidays, first employees or import). New credentials are shown once in `CredentialsPanel`, and HR has to hand them over by hand. | `scripts/create-admin.ts`, `components/common/credentials-panel.tsx`, `app/(app)/employees/_components/employee-form.tsx` | The first 10 minutes decide self-hosted adoption (Bet 3). Handing over passwords is a frontline blocker (Bet 2). |
-| U9 | **The employee form is one long ~15-field page.** It mixes personal data, job data and login creation, with no sections or progressive disclosure. | `app/(app)/employees/_components/employee-form.tsx` (265 lines, fields at ~78–213) | Slow for HR, and it will get worse once B5 adds fields. |
+| U7 | **Done** ([#34](https://github.com/glichin/HR-Management-System/pull/34)). Two date styles on one screen. | | |
+| U8 | **No first-run experience.** A fresh install means a CLI admin, then an empty dashboard. The empty employee list offers CSV import, but there is no setup checklist (company name, departments, holidays, first employees). New credentials are shown once in `CredentialsPanel`, and HR has to hand them over by hand. | `scripts/create-admin.ts`, `components/common/credentials-panel.tsx`, `app/(app)/employees/_components/employee-form.tsx` | The first 10 minutes decide self-hosted adoption (Bet 3). Handing over passwords is a frontline blocker (Bet 2). |
+| U9 | **Done** ([#35](https://github.com/glichin/HR-Management-System/pull/35)). The employee form now has Personal, Job and Login sections. | | |
 | U10 | **Accessibility isn't tested automatically.** The checklist is manual and the Playwright specs (`web/tests/e2e/*.spec.ts`) include no axe scan. Native `<details>` for notices and native date inputs are acceptable, but untested with screen readers. | `web/tests/e2e/` | The quality of the rules has no regression guard. |
-| U11 | **Mobile is responsive, not mobile-designed.** Tables lose columns below `md`/`lg`, and the sidebar becomes a sheet. Nothing is built for phone-first use (bottom actions, cards instead of tables, large tap targets beyond ~36px). | `components/shell/app-shell.tsx`, all list pages | Acceptable for HR at a desk. Not acceptable for frontline staff (Bet 2). |
+| U11 | **Mobile is responsive, not mobile-designed.** Tables lose columns below `md`/`lg`, and the sidebar becomes a sheet. Only access tokens and the import mapping step use cards instead of tables. Nothing is built for phone-first use (bottom actions, large tap targets beyond ~36px). | `components/shell/app-shell.tsx`, all list pages | Acceptable for HR at a desk. Not acceptable for frontline staff (Bet 2). |
 | U12 | The brand is a generic "HR Management" with a placeholder icon, and there's no product name or customer branding (logo, colour). | `components/shell/brand.tsx` | Self-hosting customers will want their own logo on the login page. |
 
 ### 5.2 Which roadmap items need design first
 
+Phase 0 is built and no longer listed.
+
 | Item | Design first? | Why / what design delivers |
 |---|---|---|
-| U1 placeholder copy, U7 date format | No. Engineering fixes them now. | One-line fixes. Fold them into B1. |
-| B1 roles / HR self-leave | No | Reuses existing screens. Design reviews the PR. |
-| **B2 CSV import and export** | **Yes (light)** | The import wizard needs design for column mapping, row-level error preview, duplicate handling, dry run, then commit. Export is a button and needs none. |
-| B3 audit log view | No | A filterable table that follows existing patterns. Design reviews the PR. |
-| B5 data model fields | Light | It forces the employee form split (U9) into sections. One wireframe. |
-| B6 notifications | Light | Email copy and preferences. Written spec only. |
-| **Bet 1 Leave engine** | **Yes (heavy)** | Policy configuration (accrual, carry-over, hours vs days) is the hardest UX in HR software. It needs: employee request flow with live balance and clash preview; manager approval with team calendar; HR policy setup; holiday calendars; and the balance-adjustment and audit view. Also fixes U3 and U4. |
+| **Bet 1 Leave engine** | **Done:** [spec](../design/leave.md) | Policy configuration (accrual, carry-over, hours vs days) is the hardest UX in HR software. It needs: employee request flow with live balance and clash preview; manager approval with team calendar; HR policy setup; holiday calendars; and the balance-adjustment and audit view. Also fixes U3 and U4. |
 | **Bet 2 Frontline mode** | **Yes (heavy)** | A new interaction model: PWA on a phone, QR onboarding, kiosk with PIN, notice acknowledgement. It also fixes U8's credential handover and U11. |
 | **Bet 3 Self-host package** | **Yes (medium)** | First-run setup wizard and checklist (U8), branding (U12), data-protection page. |
 | Bet 4 SSO / SCIM | Light | The admin config screen. Mostly security work. |
 | Bet 5 Pay transparency | Yes, later | Report design and the employee request flow. Not before 2027. |
-| IA cleanup (U2, U5, U6) | **Yes (medium)** | An employee self-service hub (notices archive, my appraisals, profile), list search and pagination patterns, and job-based nav. Do this as part of Bet 1, because the leave work restructures the nav anyway. |
+| IA cleanup (U2, U5, U6) | **Done**, in the Bet 1 spec | An employee self-service hub (notices archive, my appraisals, profile), list search and pagination patterns, and job-based nav. Do this as part of Bet 1, because the leave work restructures the nav anyway. |
 
 ### 5.3 Do we need a dedicated UI/UX design agent role?
 
@@ -262,31 +261,18 @@ Why:
 | **Must not** | Write or change application code, `components/ui` primitives, `globals.css` tokens, or tests (it proposes tokens, and the frontend lead implements them). Make product scope or priority calls (the PM does). Make security or auth decisions (Security does). Create GitHub issues, PRs or comments directly. Run high-fidelity visual or branding work, or Figma-style pixel specs. Approve a PR (it gives findings, the frontend lead decides). |
 | **Cost guardrails** | One spec per round, short-lived, Opus. The design system documentation stays in the existing `web/src/components/README.md`, not a parallel doc. |
 
-### 5.4 Roadmap changes
+### 5.4 Order of work
 
-Design becomes the **first step for B2 (import wizard), Bets 1, 2 and 3, and the IA cleanup**. It runs one item ahead of engineering, so it adds no calendar time.
+Design is the **first step for Bets 1, 2 and 3 and the IA cleanup**. It runs one item ahead of engineering, so it adds no calendar time.
 
-Revised order:
-1. **Now, in parallel:**
-   - Engineering builds B1, B3, B5 and B6, plus the quick fixes U1 (remove the payroll placeholder card; launch blocker) and U7.
-   - The designer delivers (a) the §5.1 audit as a prioritised backlog, (b) the **B2 import wizard spec**, (c) the **Bet 1 leave spec, including the IA and nav restructure and the employee self-service hub (U2, U3, U4, U5, U6)**.
-2. Engineering builds **B2** to spec. The designer moves on to the **Bet 3 first-run and setup spec** (U8, U12).
-3. Engineering moves the backend to Python (4.4; founder, 2026-12-23). The Bet 1 design spec proceeds in parallel.
-4. Engineering builds **Bet 1**, the top recommendation, unchanged. The designer specs **Bet 2 frontline mode** (U11, QR onboarding).
-5. Engineering builds Bet 3, then Bet 2. Add an axe scan to Playwright (U10) alongside Bet 2.
-6. Bet 4 (light design), then Bet 5 (reviewed in Q2 2027).
-
-The only new launch blocker is **U1**. The top recommendation stays Bet 1, now with a design spec as its first step.
+1. **Done:** Phase 0 (4.0), the B2 import wizard spec, and the [Bet 1 leave spec](../design/leave.md), which includes the nav restructure and the employee self-service hub (U2–U6).
+2. **Now:** engineering moves the backend to Python (4.4; founder, 2026-12-23). The designer's next spec is **Bet 3 first-run and setup** (U8, U12).
+3. Engineering builds **Bet 1**, the top recommendation, unchanged. The designer specs **Bet 2 frontline mode** (U11, QR onboarding).
+4. Engineering builds Bet 3, then Bet 2. Add an axe scan to Playwright (U10) alongside Bet 2.
+5. Bet 4 (light design), then Bet 5 (reviewed in Q2 2027).
 
 ---
 
 ## 6. Issues
 
-Phase 0 work is tracked under the [`phase-0`](https://github.com/uts58/HR-Management-System/labels/phase-0) label:
-
-- [#26](https://github.com/uts58/HR-Management-System/issues/26) U1 + U7: remove the payroll placeholder card and use one date style
-- [#27](https://github.com/uts58/HR-Management-System/issues/27) B1: fix the roles mismatch and let HR admins request leave
-- [#29](https://github.com/uts58/HR-Management-System/issues/29) B3: audit log
-- [#30](https://github.com/uts58/HR-Management-System/issues/30) B5: employee data model fields
-- [#31](https://github.com/uts58/HR-Management-System/issues/31) B6: optional SMTP notifications for leave
-- [#32](https://github.com/uts58/HR-Management-System/issues/32) B2: CSV import and export (blocked on `docs/design/csv-import.md`)
+Phase 0 issues are closed and linked in 4.0. They carry the [`phase-0`](https://github.com/glichin/HR-Management-System/labels/phase-0) label.

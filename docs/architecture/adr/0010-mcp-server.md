@@ -1,6 +1,6 @@
 # ADR-0010: MCP server v1
 
-- Status: Proposed (owner-approved scope, 2026-12-02)
+- Status: Accepted (owner-approved scope, 2026-12-02). Shipped in v1.0.0. [ADR-0013](0013-python-backend.md) will supersede parts of it (its section 12) when the MCP server moves to Python.
 - Date: 2026-12-02
 
 ## Context
