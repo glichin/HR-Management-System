@@ -4,28 +4,36 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-A web app for managing employees, departments and positions, leave requests,
-performance appraisals and company notices, with an audit log of changes to
-employees, logins and leave. Two roles share one login: `HR_ADMIN` manages
-people and records and reads the audit log, and `EMPLOYEE` sees their own data
-and the notice board. Both can apply for leave. HR admins can import employees
-from a CSV file and export data as CSV or JSON on the **Import and export**
-page (`/data`). The app can optionally email HR when leave is requested and
-the employee when it is decided. Users can optionally connect an AI assistant
-([below](#ai-assistant-access-mcp)).
+A self-hosted HR management system (HRMS) for small and mid-sized teams that
+want employee records, leave requests, performance appraisals and company
+notices on their own server. It is a web app that runs on Docker and
+PostgreSQL, and its source is available under the [MITNC-1.0 license](#license).
 
-The app lives in [`web/`](web/). Deployment files (`docker-compose.yml`,
-`compose.dev.yml`, `compose.prod.yml`, `docker/`) are at the repo root.
+![HR admin dashboard with a pending leave requests alert, recent company notices and quick actions](docs/images/dashboard.png)
 
-![Dashboard](docs/images/dashboard.png)
+## Features
 
-## Stack
+- **Employee records:** profiles, departments and positions. Terminating an
+  employee disables their login and keeps the record.
+- **Leave requests:** staff apply for sick, annual, casual, maternity or unpaid
+  leave, and HR approves or rejects. Optional emails tell HR about a request
+  and the employee about the decision.
+- **Performance appraisals:** HR rates an employee from 1 to 5 per project.
+- **Notice board:** general, urgent and holiday notices on everyone's dashboard.
+- **CSV import and export:** import employees from a CSV file, with a check
+  before anything is saved. Export data as CSV or JSON.
+- **Audit log:** who changed employees and logins, and who requested and
+  decided leave.
+- **Two roles:** `HR_ADMIN` manages people and records. `EMPLOYEE` sees their
+  own data and the notice board. Both can apply for leave.
+- **AI assistant access:** optional and off by default ([MCP](#ai-assistant-access-mcp)).
 
-Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and shadcn/ui,
-Prisma 7 on PostgreSQL 16, Better Auth with argon2id passwords, Zod 4,
-Vitest and Playwright. Full table and conventions: [`web/README.md`](web/README.md).
+## Quick start
 
-## Local development
+Try it with sample data below, or set it up for your team with
+[Running in production](#running-in-production).
+
+### Local development
 
 Prerequisites: Node 26 (`nvm use` in `web/`), npm, Docker.
 
@@ -38,20 +46,6 @@ npm run db:migrate
 npm run db:seed                             # dev data (admin / Admin#12345)
 npm run dev                                 # http://localhost:3000
 ```
-
-## Tests
-
-Run from `web/`:
-
-```bash
-npm run lint && npm run format:check && npm run typecheck
-npm test                                    # unit
-npm run test:integration                    # needs DATABASE_URL (a *_test database)
-npm run test:e2e                            # Playwright
-```
-
-CI (`.github/workflows/ci.yml`) runs all of these plus a build and a Docker
-image build. See [`docs/qa/test-strategy.md`](docs/qa/test-strategy.md).
 
 ## Create the first admin
 
@@ -99,8 +93,7 @@ and ports 80 and 443 open (Caddy gets the TLS certificate automatically).
    curl -fsS https://$APP_DOMAIN/api/health
    ```
 
-   `COMPOSE_FILE` makes every command include `compose.prod.yml`. `create-admin`
-   is idempotent and never prints the password.
+   `COMPOSE_FILE` makes every command include `compose.prod.yml`.
 
 3. Update to a new version. Run released versions, not `main`: check out the
    release tag (here `v1.0.2`). What changed in each version is on the
@@ -141,26 +134,48 @@ approved. Setup, client config, rate limits and token security:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/login.png" alt="Sign in"><br><sub>Sign in</sub></td>
-    <td width="50%"><img src="docs/images/employees.png" alt="Employees"><br><sub>Employees</sub></td>
+    <td width="50%"><img src="docs/images/login.png" alt="Sign-in page"><br><sub>Sign in</sub></td>
+    <td width="50%"><img src="docs/images/employees.png" alt="Employee list with position, department, email and status"><br><sub>Employees</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/leave-requests.png" alt="Pending leave requests"><br><sub>Pending leave requests</sub></td>
-    <td width="50%"><img src="docs/images/appraisals.png" alt="Appraisals"><br><sub>Appraisals</sub></td>
+    <td width="50%"><img src="docs/images/leave-requests.png" alt="Pending leave requests with type, dates, reason and approve and reject buttons"><br><sub>Pending leave requests</sub></td>
+    <td width="50%"><img src="docs/images/appraisals.png" alt="Performance appraisals with project, period and rating for each employee"><br><sub>Appraisals</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/notices.png" alt="Notice board"><br><sub>Notice board</sub></td>
-    <td width="50%"><img src="docs/images/audit-log.png" alt="Audit log"><br><sub>Audit log</sub></td>
+    <td width="50%"><img src="docs/images/notices.png" alt="Notices page with a form to post a notice and the list of posted notices"><br><sub>Notice board</sub></td>
+    <td width="50%"><img src="docs/images/audit-log.png" alt="Audit log showing who changed what and when, with filters"><br><sub>Audit log</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/employees-import.png" alt="CSV import wizard, review step"><br><sub>CSV import: check your data</sub></td>
-    <td width="50%"><img src="docs/images/data-export.png" alt="Import and export"><br><sub>Import and export</sub></td>
+    <td width="50%"><img src="docs/images/employees-import.png" alt="CSV employee import, check data step, with counts of new and existing employees, errors and warnings"><br><sub>CSV import: check your data</sub></td>
+    <td width="50%"><img src="docs/images/data-export.png" alt="Import and export page with CSV and JSON download options"><br><sub>Import and export</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/access-tokens.png" alt="AI assistant access tokens"><br><sub>AI assistant access tokens</sub></td>
-    <td width="50%"><img src="docs/images/dashboard-dark.png" alt="Dashboard in dark mode"><br><sub>Dashboard in dark mode</sub></td>
+    <td width="50%"><img src="docs/images/access-tokens.png" alt="Personal access tokens for AI assistants with access level, expiry and status"><br><sub>AI assistant access tokens</sub></td>
+    <td width="50%"><img src="docs/images/dashboard-dark.png" alt="HR admin dashboard in dark mode"><br><sub>Dashboard in dark mode</sub></td>
   </tr>
 </table>
+
+## Stack
+
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and shadcn/ui,
+Prisma 7 on PostgreSQL 16, Better Auth with argon2id passwords, Zod 4,
+Vitest and Playwright. The app lives in [`web/`](web/); deployment files
+(`docker-compose.yml`, `compose.dev.yml`, `compose.prod.yml`, `docker/`) are at
+the repo root. Full table and conventions: [`web/README.md`](web/README.md).
+
+## Tests
+
+Run from `web/`:
+
+```bash
+npm run lint && npm run format:check && npm run typecheck
+npm test                                    # unit
+npm run test:integration                    # needs DATABASE_URL (a *_test database)
+npm run test:e2e                            # Playwright
+```
+
+CI (`.github/workflows/ci.yml`) runs all of these plus a build and a Docker
+image build. See [`docs/qa/test-strategy.md`](docs/qa/test-strategy.md).
 
 ## Documentation
 
