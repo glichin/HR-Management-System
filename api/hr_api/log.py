@@ -44,5 +44,7 @@ def log_config(level: LogLevel) -> dict[str, Any]:
                 "formatter": "json",
             }
         },
+        # Logs every request to Keycloak otherwise, with usernames in the address.
+        "loggers": {"httpx2": {"level": "WARNING"}},
         "root": {"level": _LEVELS[level], "handlers": ["stdout"]},
     }

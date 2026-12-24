@@ -9,7 +9,10 @@ from pydantic.alias_generators import to_camel
 from hr_api import __version__, health
 from hr_api.auth import SessionProvider
 from hr_api.db import Database
+from hr_api.employees import routes as employees
 from hr_api.errors import install_error_handling
+from hr_api.identity.accounts import Accounts
+from hr_api.identity.keycloak_admin import KeycloakAdmin
 from hr_api.org import routes as org
 from hr_api.settings import Settings
 from hr_api.sign_in import routes as sign_in
@@ -41,14 +44,16 @@ def create_app(settings: Settings, *, session_provider: SessionProvider | None =
     )
     app.state.database = database
     app.state.sign_in = None
+    app.state.accounts = None
     if settings.keycloak is None:
         logger.warning("Keycloak settings are missing. Nobody can sign in.")
     else:
         app.state.sign_in = SignIn(settings.keycloak)
+        app.state.accounts = Accounts(database, KeycloakAdmin(settings.keycloak))
         if session_provider is None:
             session_provider = CookieSessionProvider(database, settings.keycloak.app_url)
     app.state.session_provider = session_provider
     install_error_handling(app)
-    for router in (health.router, sign_in.router, org.router):
+    for router in (health.router, sign_in.router, org.router, employees.router):
         app.include_router(router, prefix="/api")
     return app

@@ -24,6 +24,104 @@ export type AppError = {
 };
 
 /**
+ * Country
+ */
+export type Country = 'Bangladesh' | 'Nepal' | 'India' | 'Pakistan' | 'USA' | 'Germany' | 'Canada' | 'Australia';
+
+/**
+ * CreateEmployee
+ */
+export type CreateEmployee = {
+    /**
+     * Firstname
+     */
+    firstName: string;
+    /**
+     * Middlename
+     */
+    middleName?: string | null;
+    /**
+     * Lastname
+     */
+    lastName: string;
+    /**
+     * Departmentid
+     */
+    departmentId: number;
+    /**
+     * Positionid
+     */
+    positionId: number;
+    employmentType: EmploymentType;
+    /**
+     * Hiredate
+     */
+    hireDate?: string | null;
+    /**
+     * Employeenumber
+     */
+    employeeNumber?: string | null;
+    country: Country;
+    /**
+     * Hometown
+     */
+    homeTown: string;
+    /**
+     * Contactno
+     */
+    contactNo: string;
+    /**
+     * Email
+     */
+    email: string;
+    gender?: Gender | null;
+    maritalStatus: MaritalStatus;
+    /**
+     * Dateofbirth
+     */
+    dateOfBirth: string;
+    /**
+     * Username
+     *
+     * Default: first.last, with a number if taken
+     */
+    username?: string | null;
+};
+
+/**
+ * CreateEmployeeResult
+ */
+export type CreateEmployeeResult = {
+    employee: EmployeeDetail;
+    /**
+     * Null if Keycloak could not be reached. The change is saved and the login is PENDING. Resetting the password makes it ready.
+     */
+    credentials: IssuedCredentials | null;
+};
+
+/**
+ * CreateLogin
+ */
+export type CreateLogin = {
+    /**
+     * Username
+     *
+     * Default: first.last, with a number if taken
+     */
+    username?: string | null;
+};
+
+/**
+ * CredentialsResult
+ */
+export type CredentialsResult = {
+    /**
+     * Null if Keycloak could not be reached. The change is saved and the login is PENDING. Resetting the password makes it ready.
+     */
+    credentials: IssuedCredentials | null;
+};
+
+/**
  * Department
  */
 export type Department = {
@@ -46,9 +144,171 @@ export type Department = {
 };
 
 /**
+ * EmployeeDetail
+ */
+export type EmployeeDetail = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Firstname
+     */
+    firstName: string;
+    /**
+     * Middlename
+     */
+    middleName: string | null;
+    /**
+     * Lastname
+     */
+    lastName: string;
+    /**
+     * Fullname
+     */
+    fullName: string;
+    department: Option | null;
+    position: Option | null;
+    employmentType: EmploymentType;
+    /**
+     * Hiredate
+     */
+    hireDate: string | null;
+    /**
+     * Employeenumber
+     */
+    employeeNumber: string | null;
+    /**
+     * Country
+     */
+    country: string | null;
+    /**
+     * Hometown
+     */
+    homeTown: string | null;
+    /**
+     * Contactno
+     */
+    contactNo: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Emailisplaceholder
+     */
+    emailIsPlaceholder: boolean;
+    gender: Gender | null;
+    maritalStatus: MaritalStatus | null;
+    /**
+     * Dateofbirth
+     */
+    dateOfBirth: string | null;
+    /**
+     * Username
+     */
+    username: string | null;
+    /**
+     * Null without a login. PENDING: the user cannot sign in until HR resets the password.
+     */
+    loginState: LoginState | null;
+    status: EmploymentStatus;
+    /**
+     * Terminatedat
+     */
+    terminatedAt: string | null;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+};
+
+/**
+ * EmployeeFormOptions
+ */
+export type EmployeeFormOptions = {
+    /**
+     * Departments
+     */
+    departments: Array<Option>;
+    /**
+     * Positions
+     */
+    positions: Array<Option>;
+    /**
+     * Countries
+     */
+    countries: Array<Country>;
+    /**
+     * Genders
+     */
+    genders: Array<Gender>;
+    /**
+     * Maritalstatuses
+     */
+    maritalStatuses: Array<MaritalStatus>;
+    /**
+     * Employmenttypes
+     */
+    employmentTypes: Array<EmploymentType>;
+};
+
+/**
+ * EmployeeListItem
+ */
+export type EmployeeListItem = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Fullname
+     */
+    fullName: string;
+    /**
+     * Positionname
+     */
+    positionName: string | null;
+    /**
+     * Departmentname
+     */
+    departmentName: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    role: Role | null;
+    status: EmploymentStatus;
+    /**
+     * Terminatedat
+     */
+    terminatedAt: string | null;
+};
+
+/**
+ * EmployeeStatusFilter
+ */
+export type EmployeeStatusFilter = 'ACTIVE' | 'TERMINATED' | 'ALL';
+
+/**
+ * EmploymentStatus
+ */
+export type EmploymentStatus = 'ACTIVE' | 'TERMINATED';
+
+/**
+ * EmploymentType
+ */
+export type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'CONTRACTOR';
+
+/**
  * ErrorCode
  */
 export type ErrorCode = 'VALIDATION' | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL';
+
+/**
+ * Gender
+ */
+export type Gender = 'MALE' | 'FEMALE' | 'NON_BINARY' | 'PREFER_NOT_TO_SAY';
 
 /**
  * Health
@@ -59,6 +319,32 @@ export type Health = {
      */
     status: 'ok' | 'unavailable';
 };
+
+/**
+ * IssuedCredentials
+ */
+export type IssuedCredentials = {
+    /**
+     * Username
+     */
+    username: string;
+    /**
+     * Temporarypassword
+     *
+     * Only in this response. Never stored or logged.
+     */
+    temporaryPassword: string;
+};
+
+/**
+ * LoginState
+ */
+export type LoginState = 'ACTIVE' | 'PENDING';
+
+/**
+ * MaritalStatus
+ */
+export type MaritalStatus = 'SINGLE' | 'MARRIED' | 'DIVORCED';
 
 /**
  * Me
@@ -84,9 +370,77 @@ export type Me = {
 };
 
 /**
+ * Option
+ */
+export type Option = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * Role
  */
 export type Role = 'EMPLOYEE' | 'HR_ADMIN';
+
+/**
+ * UpdateEmployee
+ */
+export type UpdateEmployee = {
+    /**
+     * Firstname
+     */
+    firstName: string;
+    /**
+     * Middlename
+     */
+    middleName?: string | null;
+    /**
+     * Lastname
+     */
+    lastName: string;
+    /**
+     * Departmentid
+     */
+    departmentId: number;
+    /**
+     * Positionid
+     */
+    positionId: number;
+    employmentType: EmploymentType;
+    /**
+     * Hiredate
+     */
+    hireDate?: string | null;
+    /**
+     * Employeenumber
+     */
+    employeeNumber?: string | null;
+    country: Country;
+    /**
+     * Hometown
+     */
+    homeTown: string;
+    /**
+     * Contactno
+     */
+    contactNo: string;
+    /**
+     * Email
+     */
+    email: string;
+    gender?: Gender | null;
+    maritalStatus: MaritalStatus;
+    /**
+     * Dateofbirth
+     */
+    dateOfBirth: string;
+};
 
 export type GetHealthData = {
     body?: never;
@@ -253,3 +607,284 @@ export type ListDepartmentsResponses = {
 };
 
 export type ListDepartmentsResponse = ListDepartmentsResponses[keyof ListDepartmentsResponses];
+
+export type ListEmployeesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        status?: EmployeeStatusFilter;
+    };
+    url: '/api/employees';
+};
+
+export type ListEmployeesErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type ListEmployeesError = ListEmployeesErrors[keyof ListEmployeesErrors];
+
+export type ListEmployeesResponses = {
+    /**
+     * Response Listemployees
+     *
+     * Successful Response
+     */
+    200: Array<EmployeeListItem>;
+};
+
+export type ListEmployeesResponse = ListEmployeesResponses[keyof ListEmployeesResponses];
+
+export type CreateEmployeeData = {
+    body: CreateEmployee;
+    path?: never;
+    query?: never;
+    url: '/api/employees';
+};
+
+export type CreateEmployeeErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type CreateEmployeeError = CreateEmployeeErrors[keyof CreateEmployeeErrors];
+
+export type CreateEmployeeResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreateEmployeeResult;
+};
+
+export type CreateEmployeeResponse = CreateEmployeeResponses[keyof CreateEmployeeResponses];
+
+export type ListEmployeeOptionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/employees/options';
+};
+
+export type ListEmployeeOptionsErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type ListEmployeeOptionsError = ListEmployeeOptionsErrors[keyof ListEmployeeOptionsErrors];
+
+export type ListEmployeeOptionsResponses = {
+    /**
+     * Response Listemployeeoptions
+     *
+     * Successful Response
+     */
+    200: Array<Option>;
+};
+
+export type ListEmployeeOptionsResponse = ListEmployeeOptionsResponses[keyof ListEmployeeOptionsResponses];
+
+export type GetEmployeeFormOptionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/employees/form-options';
+};
+
+export type GetEmployeeFormOptionsErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type GetEmployeeFormOptionsError = GetEmployeeFormOptionsErrors[keyof GetEmployeeFormOptionsErrors];
+
+export type GetEmployeeFormOptionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: EmployeeFormOptions;
+};
+
+export type GetEmployeeFormOptionsResponse = GetEmployeeFormOptionsResponses[keyof GetEmployeeFormOptionsResponses];
+
+export type GetMyProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/employees/me';
+};
+
+export type GetMyProfileErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type GetMyProfileError = GetMyProfileErrors[keyof GetMyProfileErrors];
+
+export type GetMyProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: EmployeeDetail;
+};
+
+export type GetMyProfileResponse = GetMyProfileResponses[keyof GetMyProfileResponses];
+
+export type GetEmployeeData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/employees/{id}';
+};
+
+export type GetEmployeeErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type GetEmployeeError = GetEmployeeErrors[keyof GetEmployeeErrors];
+
+export type GetEmployeeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EmployeeDetail;
+};
+
+export type GetEmployeeResponse = GetEmployeeResponses[keyof GetEmployeeResponses];
+
+export type UpdateEmployeeData = {
+    body: UpdateEmployee;
+    path: {
+        /**
+         * Id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/employees/{id}';
+};
+
+export type UpdateEmployeeErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type UpdateEmployeeError = UpdateEmployeeErrors[keyof UpdateEmployeeErrors];
+
+export type UpdateEmployeeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EmployeeDetail;
+};
+
+export type UpdateEmployeeResponse = UpdateEmployeeResponses[keyof UpdateEmployeeResponses];
+
+export type TerminateEmployeeData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/employees/{id}/terminate';
+};
+
+export type TerminateEmployeeErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type TerminateEmployeeError = TerminateEmployeeErrors[keyof TerminateEmployeeErrors];
+
+export type TerminateEmployeeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EmployeeDetail;
+};
+
+export type TerminateEmployeeResponse = TerminateEmployeeResponses[keyof TerminateEmployeeResponses];
+
+export type CreateEmployeeLoginData = {
+    body: CreateLogin;
+    path: {
+        /**
+         * Id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/employees/{id}/login';
+};
+
+export type CreateEmployeeLoginErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type CreateEmployeeLoginError = CreateEmployeeLoginErrors[keyof CreateEmployeeLoginErrors];
+
+export type CreateEmployeeLoginResponses = {
+    /**
+     * Successful Response
+     */
+    201: CredentialsResult;
+};
+
+export type CreateEmployeeLoginResponse = CreateEmployeeLoginResponses[keyof CreateEmployeeLoginResponses];
+
+export type ResetEmployeePasswordData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/employees/{id}/reset-password';
+};
+
+export type ResetEmployeePasswordErrors = {
+    /**
+     * Error
+     */
+    default: AppError;
+};
+
+export type ResetEmployeePasswordError = ResetEmployeePasswordErrors[keyof ResetEmployeePasswordErrors];
+
+export type ResetEmployeePasswordResponses = {
+    /**
+     * Successful Response
+     */
+    200: CredentialsResult;
+};
+
+export type ResetEmployeePasswordResponse = ResetEmployeePasswordResponses[keyof ResetEmployeePasswordResponses];

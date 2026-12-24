@@ -1,0 +1,7 @@
+# Overlay for run.sh: the Keycloak of docker-compose.yml, set up by the same job,
+# for tests that run on the host.
+services:
+  keycloak:
+    # Not the tag of a real installation.
+    image: hr-api-test-keycloak
+    extra_hosts: ["host.docker.internal:host-gateway"]
