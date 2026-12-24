@@ -206,7 +206,7 @@ services:
       KEYCLOAK_CLIENT_SECRET: *client-secret
       APP_URL: *app-url
       # Where Keycloak reports ended sessions.
-      API_INTERNAL_URL: http://api:8000
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:8000}
       PYTHONUNBUFFERED: "1"
     volumes:
       - ./docker/keycloak/setup:/setup:ro

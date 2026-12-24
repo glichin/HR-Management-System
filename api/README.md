@@ -1,8 +1,8 @@
 # HR API
 
 The Python backend described in [ADR-0013](../docs/architecture/adr/0013-python-backend.md).
-It is being built next to the TypeScript backend in `web/` and nothing calls it
-yet, so it is not in the compose files.
+It has the sign-in, employees and logins. The rest of the backend is still
+TypeScript in `web/`.
 
 FastAPI, Pydantic 2, SQLAlchemy 2.1 (synchronous) with psycopg 3, Python 3.14.
 
@@ -11,7 +11,8 @@ FastAPI, Pydantic 2, SQLAlchemy 2.1 (synchronous) with psycopg 3, Python 3.14.
 Needs [uv](https://docs.astral.sh/uv/), Node 26 and Docker. uv installs Python.
 
 ```bash
-docker compose -f compose.dev.yml up -d    # from the repository root
+docker compose -f compose.dev.yml up -d --build --wait    # from the repository root
+docker compose -f compose.dev.yml stop api    # it uses port 8000 too
 cd web && npm ci
 npm run db:migrate && npm run db:seed      # see web/.env.example first
 cd ../api && uv sync
