@@ -125,6 +125,9 @@ export const users = {
   }),
 } as const;
 
+/** An employee without a login, as the CSV import creates them. */
+export const nico = { employeeId: 110, firstName: "Nico", lastName: "Nologin" };
+
 export const seededJohnLeave = {
   start: "2026-12-22",
   end: "2026-12-31",

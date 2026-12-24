@@ -14,7 +14,7 @@ import { employeeService } from "@/server/employee/service";
 import { idOrNotFound, orNotFound } from "@/server/page";
 
 import {
-  ResetPasswordButton,
+  LoginActions,
   TerminateEmployeeButton,
 } from "../_components/employee-actions";
 
@@ -80,9 +80,11 @@ export default async function EmployeeDetailPage({
               Account actions
             </h2>
             <div className="flex flex-wrap items-start gap-2">
-              {employee.username && (
-                <ResetPasswordButton employeeId={employee.id} name={name} />
-              )}
+              <LoginActions
+                employeeId={employee.id}
+                name={name}
+                hasLogin={employee.username !== null}
+              />
               {employee.id !== session.user.employeeId && (
                 <TerminateEmployeeButton employeeId={employee.id} name={name} />
               )}

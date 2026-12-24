@@ -9,7 +9,8 @@ INSERT INTO employees (id, first_name, last_name, email, contact_no, country, ho
   (106, 'Chad',  'Changer',   'chad@example.com',      '555-0206', 'Canada',    'Halifax', 'MALE',   'DIVORCED', '1989-06-06', 2, 2, now(), now()),
   (107, 'Fran',  'Forced',    'fran@example.com',      '555-0207', 'Australia', 'Hobart',  'FEMALE', 'SINGLE',   '1995-07-07', 4, 4, now(), now()),
   (108, 'Lena',  'Leave',     'lena@example.com',      '555-0208', 'Bangladesh','Sylhet',  'FEMALE', 'MARRIED',  '1990-08-08', 2, 2, now(), now()),
-  (109, 'Eric',  'Edit',      'eric@example.com',      '555-0209', 'Pakistan',  'Lahore',  'MALE',   'SINGLE',   '1994-09-09', 3, 3, now(), now());
+  (109, 'Eric',  'Edit',      'eric@example.com',      '555-0209', 'Pakistan',  'Lahore',  'MALE',   'SINGLE',   '1994-09-09', 3, 3, now(), now()),
+  (110, 'Nico',  'Nologin',   NULL,                    '555-0210', 'Canada',    'Regina',  'MALE',   'SINGLE',   '1996-10-10', 4, 4, now(), now());
 
 INSERT INTO users (id, name, email, email_is_placeholder, username, display_username, role, must_change_password, employee_id, created_at, updated_at) VALUES
   ('qa-user-102', 'Nora Noemail',   'nora.noemail@users.invalid', true,  'nora.noemail',    'nora.noemail',    'EMPLOYEE', false, 102, now(), now()),

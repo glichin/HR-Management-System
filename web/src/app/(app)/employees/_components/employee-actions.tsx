@@ -7,12 +7,31 @@ import { useState } from "react";
 import type { IssuedCredentials } from "@/contracts";
 import { ConfirmActionDialog } from "@/components/common/confirm-action-dialog";
 import { CredentialsPanel } from "@/components/common/credentials-panel";
+import {
+  ActionForm,
+  SubmitButton,
+  useFormPending,
+} from "@/components/forms/action-form";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { createEmployeeLoginActionSchema } from "@/lib/validation";
 
 import {
+  createEmployeeLogin,
   resetEmployeePassword,
   terminateEmployee,
 } from "@/server/actions/employee";
+
+import { UsernameField } from "./username-field";
 
 export function TerminateEmployeeButton({
   employeeId,
@@ -53,32 +72,52 @@ export function TerminateEmployeeButton({
   );
 }
 
-export function ResetPasswordButton({
+/**
+ * Create login or Reset password, then the one-time credentials. The
+ * credentials live here, not in the dialogs, because creating a login refreshes
+ * the page and swaps one dialog for the other.
+ */
+export function LoginActions({
   employeeId,
   name,
+  hasLogin,
 }: {
   employeeId: number;
   name: string;
+  hasLogin: boolean;
 }) {
-  const [credentials, setCredentials] = useState<IssuedCredentials | null>(
-    null,
-  );
+  const [issued, setIssued] = useState<{
+    credentials: IssuedCredentials;
+    heading: string;
+  } | null>(null);
 
-  if (credentials) {
+  if (issued) {
     return (
       <div className="flex w-full flex-col gap-3">
         <CredentialsPanel
-          credentials={credentials}
-          heading="New temporary password"
+          credentials={issued.credentials}
+          heading={issued.heading}
         />
         <Button
           variant="outline"
           className="self-start"
-          onClick={() => setCredentials(null)}
+          onClick={() => setIssued(null)}
         >
           Done, hide password
         </Button>
       </div>
+    );
+  }
+
+  if (!hasLogin) {
+    return (
+      <CreateLoginDialog
+        employeeId={employeeId}
+        name={name}
+        onCreated={(credentials) =>
+          setIssued({ credentials, heading: "Temporary login" })
+        }
+      />
     );
   }
 
@@ -92,7 +131,64 @@ export function ResetPasswordButton({
       confirmLabel="Reset password"
       pendingLabel="Resetting…"
       onConfirm={() => resetEmployeePassword({ id: employeeId })}
-      onSuccess={setCredentials}
+      onSuccess={(credentials) =>
+        setIssued({ credentials, heading: "New temporary password" })
+      }
     />
+  );
+}
+
+function CreateLoginDialog({
+  employeeId,
+  name,
+  onCreated,
+}: {
+  employeeId: number;
+  name: string;
+  onCreated: (credentials: IssuedCredentials) => void;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger render={<Button variant="outline" />}>
+        <KeyRoundIcon aria-hidden="true" />
+        Create login
+      </AlertDialogTrigger>
+      <AlertDialogContent className="data-[size=default]:sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{`Create a login for ${name}`}</AlertDialogTitle>
+          <AlertDialogDescription>
+            They can sign in as an employee and must choose a new password the
+            first time.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ActionForm<IssuedCredentials>
+          aria-label="Create login"
+          errorTitle="Could not create the login"
+          schema={createEmployeeLoginActionSchema}
+          // Not onSuccess: that never runs if the dialog is gone by then, and
+          // the password can't be shown again.
+          action={async (previous, formData) => {
+            const result = await createEmployeeLogin(previous, formData);
+            if (result.ok) onCreated(result.data);
+            return result;
+          }}
+        >
+          <input type="hidden" name="id" value={employeeId} />
+          <UsernameField />
+          <AlertDialogFooter>
+            <CancelButton />
+            <SubmitButton pendingLabel="Creating…">Create login</SubmitButton>
+          </AlertDialogFooter>
+        </ActionForm>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function CancelButton() {
+  return (
+    <AlertDialogCancel size="lg" disabled={useFormPending()}>
+      Cancel
+    </AlertDialogCancel>
   );
 }

@@ -21,6 +21,7 @@ import {
 } from "@/lib/dates";
 import { entityIdSchema } from "@/lib/validation/common";
 import {
+  createEmployeeLoginSchema,
   createEmployeeSchema,
   listEmployeesFilterSchema,
   updateEmployeeSchema,
@@ -43,6 +44,8 @@ export const MESSAGES = {
   noProfile: "Your account is not linked to an employee record.",
   terminatedEdit: "Terminated employees can't be edited.",
   terminatedReset: "Terminated employees can't have their password reset.",
+  terminatedLogin: "Terminated employees can't be given a login.",
+  hasLogin: "This employee already has a login account.",
   noAccount: "This employee has no login account.",
   terminateSelf: "You can't terminate your own account.",
   alreadyTerminated: "This employee is already terminated.",
@@ -179,6 +182,26 @@ async function nextFreeUsername(tx: Tx, base: string): Promise<string> {
   }
 }
 
+/** The requested username if it is free, or the next free default. */
+async function chooseUsername(
+  tx: Tx,
+  requested: string | undefined,
+  person: { firstName: string; lastName: string },
+): Promise<string> {
+  if (!requested) {
+    return nextFreeUsername(
+      tx,
+      usernameBase(person.firstName, person.lastName),
+    );
+  }
+  const taken = await tx.user.findUnique({
+    where: { username: requested },
+    select: { id: true },
+  });
+  if (taken) throw conflictError(MESSAGES.usernameTaken, "username");
+  return requested;
+}
+
 export function createEmployeeService(
   accounts: AccountAdminApi = defaultAccountAdmin,
 ): EmployeeService {
@@ -284,20 +307,7 @@ export function createEmployeeService(
         return await db.$transaction(async (tx) => {
           await assertOrgRefs(tx, input.departmentId, input.positionId);
 
-          let username: string;
-          if (input.username) {
-            const taken = await tx.user.findUnique({
-              where: { username: input.username },
-              select: { id: true },
-            });
-            if (taken) throw conflictError(MESSAGES.usernameTaken, "username");
-            username = input.username;
-          } else {
-            username = await nextFreeUsername(
-              tx,
-              usernameBase(input.firstName, input.lastName),
-            );
-          }
+          const username = await chooseUsername(tx, input.username, input);
 
           const employee = await tx.employee.create({
             data: { ...toEmployeeData(input), employmentStatus: "ACTIVE" },
@@ -464,6 +474,44 @@ export function createEmployeeService(
           }),
         );
       });
+    },
+
+    async createEmployeeLogin(actor, rawId, raw) {
+      assertRole(actor, Role.HR_ADMIN);
+      const id = entityIdSchema.parse(rawId);
+      const input = createEmployeeLoginSchema.parse(raw);
+      try {
+        return await db.$transaction(async (tx) => {
+          // Row lock: a concurrent create or termination waits, then sees this result.
+          await tx.$executeRaw`SELECT 1 FROM employees WHERE id = ${id} FOR UPDATE`;
+          const target = await tx.employee.findFirst({
+            where: { id },
+            select: {
+              firstName: true,
+              middleName: true,
+              lastName: true,
+              email: true,
+              employmentStatus: true,
+              user: { select: { id: true } },
+            },
+          });
+          if (!target) throw notFoundError(MESSAGES.notFound);
+          if (target.employmentStatus === "TERMINATED") {
+            throw conflictError(MESSAGES.terminatedLogin);
+          }
+          if (target.user) throw conflictError(MESSAGES.hasLogin);
+          const { credentials } = await accounts.createLoginAccount(tx, actor, {
+            employeeId: id,
+            username: await chooseUsername(tx, input.username, target),
+            displayName: fullName(target),
+            email: target.email,
+            role: Role.EMPLOYEE,
+          });
+          return credentials;
+        });
+      } catch (e) {
+        throw uniqueViolationToConflict(e, ["users_username_key"]) ?? e;
+      }
     },
 
     async resetEmployeePassword(actor, rawId) {

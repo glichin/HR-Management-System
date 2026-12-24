@@ -4,7 +4,7 @@ import { expect, test, users } from "../support/fixtures";
 import { ChangePasswordPage } from "../support/pages/auth";
 import { expectFieldError, expectToast } from "../support/pages/common";
 import type { EmployeeInput } from "../support/pages/employees";
-import { fullName, uid } from "../support/users";
+import { fullName, nico, uid } from "../support/users";
 
 const newHire = (first: string): EmployeeInput => ({
   firstName: first,
@@ -332,6 +332,41 @@ test.describe("Employees: journeys", { tag: BACKEND_TAG }, () => {
     await expect(
       hr.page.getByRole("button", { name: /^Terminate/ }),
     ).toHaveCount(0);
+  });
+
+  test("HR creates a login for an employee without one: shown once, the user must change it", async ({
+    hr,
+    as,
+  }) => {
+    const page = hr.page;
+    await page.goto(`/employees/${nico.employeeId}`);
+    const trigger = page.getByRole("button", { name: "Create login" });
+    const reset = page.getByRole("button", { name: "Reset password" });
+    await expect(trigger).toBeVisible();
+    await expect(reset).toHaveCount(0);
+
+    await trigger.click();
+    const { dialog } = hr.employees;
+    await dialog.expectOpen(`Create a login for ${fullName(nico)}`);
+    const username = dialog.root.getByLabel("Username");
+    await username.fill(users.john.username);
+    await dialog.confirm("Create login");
+    await expectFieldError(username, "This username is already taken");
+    await username.fill("nico.new");
+    await dialog.confirm("Create login");
+
+    const creds = await hr.employees.readCredentials();
+    expect(creds.username).toBe("nico.new");
+    await expect(dialog.root).toHaveCount(0);
+    await page.getByRole("button", { name: "Done, hide password" }).click();
+    await expect(hr.employees.detail("Username")).toHaveText("nico.new");
+    await expect(reset).toBeVisible();
+    await expect(trigger).toHaveCount(0);
+
+    const hire = await as();
+    await hire.login.goto();
+    await hire.login.signIn(creds.username, creds.temporaryPassword);
+    await new ChangePasswordPage(hire.page).expectForced();
   });
 
   test("HR resets a password: shown once, old password stops working, the user must change it", async ({

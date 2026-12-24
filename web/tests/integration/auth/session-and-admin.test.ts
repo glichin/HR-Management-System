@@ -16,6 +16,7 @@ import { accountAdmin, requireRole, requireSession, Role } from "@/auth";
 import { isArgon2idHash, verifyPassword } from "@/auth/password";
 import { changePasswordForSession } from "@/auth/self-service";
 import { loadSessionFromHeaders } from "@/auth/session";
+import { employeeService } from "@/server/employee/service";
 import {
   cookieHeaders,
   createEmployee,
@@ -149,6 +150,35 @@ describe("forced password change", () => {
     ).toBe(false);
     await expect(requireRole(Role.EMPLOYEE)).resolves.toMatchObject({
       user: { mustChangePassword: false },
+    });
+  });
+});
+
+describe("a login created for an existing employee", () => {
+  it("signs in with the temporary password and must change it", async () => {
+    const hrId = await createUser({ username: "hr", role: "HR_ADMIN" });
+    const employeeId = await createEmployee();
+    const creds = await employeeService.createEmployeeLogin(
+      { userId: hrId, employeeId: null, role: Role.HR_ADMIN },
+      employeeId,
+      {},
+    );
+    await signInAs(creds.username, creds.temporaryPassword);
+    await expect(requireSession()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      requireSession({ allowPendingPasswordChange: true }),
+    ).resolves.toMatchObject({
+      user: { employeeId, role: "EMPLOYEE", mustChangePassword: true },
+    });
+
+    const current = await loadSessionFromHeaders(request.headers);
+    await changePasswordForSession(current!, {
+      currentPassword: creds.temporaryPassword,
+      newPassword: "my-own-password",
+      confirmPassword: "my-own-password",
+    });
+    await expect(requireRole(Role.EMPLOYEE)).resolves.toMatchObject({
+      user: { employeeId, mustChangePassword: false },
     });
   });
 });

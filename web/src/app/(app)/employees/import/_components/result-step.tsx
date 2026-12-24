@@ -45,8 +45,8 @@ export function ResultStep({
           <AlertDescription className="text-foreground">
             {createdOrg.length > 0 && <p>Created: {createdOrg.join("; ")}.</p>}
             <p>
-              No login accounts were created. Give someone a login from their
-              employee page.
+              No login accounts were created. To give someone a login, open
+              their employee page and choose Create login.
             </p>
           </AlertDescription>
         </Alert>
