@@ -1,0 +1,5 @@
+*
+!hr_api
+!pyproject.toml
+!uv.lock
+**/__pycache__
